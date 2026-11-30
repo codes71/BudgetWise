@@ -6,6 +6,7 @@ import app.budgetwise.data.model.EndCheck
 import app.budgetwise.data.model.MonthPlan
 import app.budgetwise.data.net.ApiResult
 import app.budgetwise.nlu.TxType
+import app.budgetwise.ui.common.MAX_KYAT
 import app.budgetwise.testing.FakeBudgetSource
 import app.budgetwise.testing.FakeCategorySource
 import app.budgetwise.testing.FakeMonthPlanSource
@@ -242,6 +243,55 @@ class PlanEditorViewModelTest {
     @Test
     fun noCarryWithoutLastMonthsPlan() = runTest {
         assertNull(vm().state.value.carry)
+    }
+
+    @Test
+    fun ledgerHistorySuggestsOnlyThePreviousMonthsUnspentIncomeAndUsesThisMonthsSalary() = runTest {
+        store.rows.value = listOf(
+            testTransaction("October salary", 450_000, d("2026-10-01"), type = TxType.INCOME),
+            testTransaction("October spending", 300_000, d("2026-10-31")),
+            testTransaction("November salary", 800_000, d("2026-11-01"), type = TxType.INCOME),
+            testTransaction("November spending", 20_000, d("2026-11-01")),
+        )
+        val vm = vm()
+        assertEquals("150000", vm.state.value.carryDigits)
+        assertFalse(vm.state.value.carryTicked)
+        assertEquals(800_000, vm.state.value.totalKyat)
+        vm.onCarryTicked(true)
+        vm.onCarryChange("၁၀၀,၀၀၀")
+        vm.onCarryTicked(false)
+        assertEquals(800_000, vm.state.value.totalKyat)
+        vm.onCarryTicked(true)
+        vm.save()
+        assertEquals(MonthPlan(november, 800_000, 100_000, emptyList()), plans.saved.single())
+        assertEquals(900_000, vm().state.value.totalKyat)
+        assertEquals(4, store.rows.value.size)
+    }
+
+    @Test
+    fun aNewBudgetUsesRecordedIncomeBeforeLastMonthsBudgetAndAnExistingBudgetKeepsItsAmount() = runTest {
+        store.rows.value = listOf(testTransaction("Salary", 800_000, d("2026-11-01"), type = TxType.INCOME))
+        plans.plans.value = listOf(octoberPlan)
+        assertEquals(800_000, vm().state.value.newMoneyKyat)
+        plans.plans.value += MonthPlan(november, 600_000, 10_000, emptyList())
+        assertEquals(610_000, vm().state.value.totalKyat)
+    }
+
+    @Test
+    fun aManualCarryAcceptsWholeKyatAndTheCombinedTotalMustFitTheApiLimit() = runTest {
+        val vm = vm()
+        vm.onNewMoneyChange("1")
+        vm.onCarryTicked(true)
+        assertFalse(vm.state.value.canGoOn)
+        vm.onCarryChange(MAX_KYAT.toString())
+        vm.onCarryChange("3.25")
+        assertEquals(MAX_KYAT, vm.state.value.carriedKyat)
+        assertFalse(vm.state.value.canGoOn)
+        vm.save()
+        assertTrue(plans.saved.isEmpty())
+        vm.onNewMoneyChange("")
+        vm.save()
+        assertEquals(MAX_KYAT, plans.saved.single().carriedOverKyat)
     }
 
     @Test

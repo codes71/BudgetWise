@@ -1,9 +1,12 @@
 package app.budgetwise.ui.transactions
 
+import app.budgetwise.MonthPlanSource
+import app.budgetwise.data.model.MonthPlan
 import app.budgetwise.data.model.Source
 import app.budgetwise.data.sync.SyncOutcome
 import app.budgetwise.data.sync.SyncStatus
 import app.budgetwise.nlu.TxType
+import app.budgetwise.testing.FakeMonthPlanSource
 import app.budgetwise.testing.FakeNetworkStatus
 import app.budgetwise.testing.FakeSettingsStore
 import app.budgetwise.testing.FakeSyncControls
@@ -15,7 +18,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -38,15 +45,17 @@ class TransactionsViewModelTest {
     private val today = LocalDate.parse("2026-10-21")
     private val clock = Clock.fixed(today.atTime(9, 30).atZone(zone).toInstant(), zone)
     private val store = FakeTransactionStore()
+    private val plans = FakeMonthPlanSource()
     private val sync = FakeSyncControls()
     private val settings = FakeSettingsStore()
     private val network = FakeNetworkStatus()
 
     private fun d(s: String) = LocalDate.parse(s)
 
-    private fun TestScope.vm() = TransactionsViewModel(store, sync, settings, network, clock, backgroundScope).also { vm ->
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
-    }
+    private fun TestScope.vm(deviceClock: Clock = clock, monthPlans: MonthPlanSource = plans) =
+        TransactionsViewModel(store, monthPlans, sync, settings, network, deviceClock, backgroundScope).also { vm ->
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        }
 
     private fun TestScope.events(vm: TransactionsViewModel): List<TransactionsEvent> {
         val events = mutableListOf<TransactionsEvent>()
@@ -111,6 +120,69 @@ class TransactionsViewModelTest {
 
         assertEquals(MonthSummary(YearMonth.of(2026, 10), spent = 7000, income = 100000), summary)
         assertEquals(93000, summary.balance)
+    }
+
+    @Test
+    fun homeWaitsForTheLocalCarryAndKeepsItWhenOffline() = runTest {
+        val month = YearMonth.from(today)
+        plans.plans.value = listOf(MonthPlan(month, 500_000, 8_000, emptyList()))
+        plans.refreshResult = app.budgetwise.data.net.ApiResult.Failure("network", "Offline", retryable = true)
+        val cacheReady = CompletableDeferred<Unit>()
+        val delayedPlans = object : MonthPlanSource by plans {
+            override fun observe(month: YearMonth): Flow<MonthPlan?> = flow {
+                cacheReady.await()
+                emitAll(plans.observe(month))
+            }
+        }
+        val vm = vm(monthPlans = delayedPlans)
+        vm.onHomeResumed()
+        assertTrue(vm.state.value.loading)
+        cacheReady.complete(Unit)
+        assertFalse(vm.state.value.loading)
+        assertEquals(8_000L, vm.state.value.summary.balance)
+    }
+
+    @Test
+    fun savedCarryChangesTheAvailableBalanceOnlyOnceAndNeverCreatesIncome() = runTest {
+        val month = YearMonth.from(today)
+        val plan = MonthPlan(month, 500_000, 30_000, emptyList())
+        plans.plans.value = listOf(plan, plan.copy(month = month.minusMonths(1), carriedOverKyat = 5_000))
+        val salary = testTransaction("Salary", 500_000, today, type = TxType.INCOME)
+        val tea = testTransaction("Tea", 2_500, today)
+        store.rows.value = listOf(salary, tea)
+        val vm = vm()
+
+        assertEquals(MonthSummary(month, spent = 2_500, income = 500_000, carriedOver = 30_000), vm.state.value.summary)
+        assertEquals(527_500L, vm.state.value.summary.balance)
+        assertEquals(2_500L, vm.state.value.pace.spent)
+
+        plans.plans.value = listOf(plan.copy(carriedOverKyat = 20_000))
+        assertEquals(517_500L, vm.state.value.summary.balance)
+        assertEquals(setOf(salary.clientId, tea.clientId), vm.state.value.visibleIds().toSet())
+
+        plans.plans.value = emptyList()
+        assertEquals(497_500L, vm.state.value.summary.balance)
+    }
+
+    @Test
+    fun openingHomeInANewMonthReadsItsOwnCarryAndCanShowItBeforeAnyIncome() = runTest {
+        val october = YearMonth.from(today)
+        val november = october.plusMonths(1)
+        val octoberPlan = MonthPlan(october, 500_000, 12_000, emptyList())
+        plans.plans.value = listOf(octoberPlan, octoberPlan.copy(month = november, carriedOverKyat = 7_000))
+        var now = clock.instant()
+        val deviceClock = object : Clock() {
+            override fun getZone(): ZoneId = this@TransactionsViewModelTest.zone
+            override fun withZone(zone: ZoneId): Clock = Clock.fixed(now, zone)
+            override fun instant(): Instant = now
+        }
+        val vm = vm(deviceClock)
+        vm.onHomeResumed()
+        assertEquals(12_000L, vm.state.value.summary.balance)
+        now = november.atDay(1).atStartOfDay(zone).toInstant()
+        vm.onHomeResumed()
+        assertEquals(MonthSummary(november, carriedOver = 7_000), vm.state.value.summary)
+        assertEquals(listOf(october to october, november to november), plans.refreshes)
     }
 
     @Test

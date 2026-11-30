@@ -16,11 +16,13 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import app.budgetwise.R
+import app.budgetwise.data.model.MonthPlan
 import app.budgetwise.data.model.Source
 import app.budgetwise.data.model.SyncState
 import app.budgetwise.data.model.Transaction
 import app.budgetwise.nlu.TxType
 import app.budgetwise.testing.FakeModelManager
+import app.budgetwise.testing.FakeMonthPlanSource
 import app.budgetwise.testing.FakeNetworkStatus
 import app.budgetwise.testing.FakeSettingsStore
 import app.budgetwise.testing.FakeSyncControls
@@ -33,6 +35,7 @@ import app.budgetwise.ui.common.SyncChip
 import app.budgetwise.ui.theme.BudgetWiseTheme
 import java.time.Clock
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +70,8 @@ class TransactionsScreenTest {
         voice: FakeModelManager = FakeModelManager(),
         onOpenVoice: () -> Unit = {},
         onOpenScan: () -> Unit = {},
+        onOpenCarry: (YearMonth) -> Unit = {},
+        plans: FakeMonthPlanSource = FakeMonthPlanSource(),
         scanAdded: ScanAdded? = null,
         onOpenEntry: (String) -> Unit = {},
         onOpenReceipt: (String) -> Unit = {},
@@ -76,7 +81,7 @@ class TransactionsScreenTest {
         val store = FakeTransactionStore(rows)
         // The delete outlives the screen in the app; here it runs straight away.
         vm = TransactionsViewModel(
-            store, FakeSyncControls(), FakeSettingsStore(), FakeNetworkStatus(), clock, CoroutineScope(Dispatchers.Unconfined),
+            store, plans, FakeSyncControls(), FakeSettingsStore(), FakeNetworkStatus(), clock, CoroutineScope(Dispatchers.Unconfined),
         )
         val voiceSetup = VoiceSetupViewModel(voice, FakeSettingsStore(), FakeNetworkStatus(unmetered = onWifi), FakeVoiceAvailability(voiceSupported), clock)
         compose.setContent {
@@ -88,6 +93,7 @@ class TransactionsScreenTest {
                     onSettings = {},
                     onSignIn = onSignIn,
                     onAddManual = onAddManual,
+                    onOpenCarry = onOpenCarry,
                     onOpenVoice = onOpenVoice,
                     onOpenScan = onOpenScan,
                     onOpenEntry = onOpenEntry,
@@ -100,6 +106,18 @@ class TransactionsScreenTest {
             }
         }
         return store
+    }
+
+    @Test
+    fun carryIsVisibleOnAnEmptyLedgerAndOpensTheDisplayedMonth() {
+        val month = YearMonth.from(today)
+        val plans = FakeMonthPlanSource(listOf(MonthPlan(month, 500_000, 45_000, emptyList())))
+        var opened: YearMonth? = null
+        show(emptyList(), plans = plans, onOpenCarry = { opened = it })
+
+        compose.onNodeWithContentDescription("Left in October, 45,000 kyat").assertIsDisplayed()
+        compose.onNode(hasText(text(R.string.home_carry_title)) and hasText("45,000 Ks")).performClick()
+        assertEquals(month, opened)
     }
 
     @Test

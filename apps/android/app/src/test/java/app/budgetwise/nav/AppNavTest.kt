@@ -38,6 +38,7 @@ import app.budgetwise.data.auth.StoredSession
 import app.budgetwise.data.auth.TokenStore
 import app.budgetwise.data.auth.UserInfo
 import app.budgetwise.reminders.MonthEndLink
+import app.budgetwise.testing.FakeMonthPlanSource
 import app.budgetwise.testing.FakeNetworkStatus
 import app.budgetwise.testing.FakeSettingsStore
 import app.budgetwise.testing.FakeSyncControls
@@ -300,7 +301,7 @@ class AppNavTest {
         }
         val store = FakeTransactionStore()
         val list = TransactionsViewModel(
-            store, FakeSyncControls(), FakeSettingsStore(), FakeNetworkStatus(), Clock.systemUTC(), CoroutineScope(Dispatchers.Unconfined),
+            store, FakeMonthPlanSource(), FakeSyncControls(), FakeSettingsStore(), FakeNetworkStatus(), Clock.systemUTC(), CoroutineScope(Dispatchers.Unconfined),
         )
         compose.runOnIdle { nav.navigate(Routes.receipt("r1")) }
 
@@ -332,7 +333,7 @@ class AppNavTest {
         }
         val store = FakeTransactionStore()
         val list = TransactionsViewModel(
-            store, FakeSyncControls(), FakeSettingsStore(), FakeNetworkStatus(), Clock.systemUTC(), CoroutineScope(Dispatchers.Unconfined),
+            store, FakeMonthPlanSource(), FakeSyncControls(), FakeSettingsStore(), FakeNetworkStatus(), Clock.systemUTC(), CoroutineScope(Dispatchers.Unconfined),
         )
         compose.runOnIdle { nav.navigate(Routes.editEntry("c1")) }
 
@@ -483,13 +484,19 @@ class AppNavTest {
     }
 
     @Test
-    fun savingAnEditorOpenedOutsideBudgetsLandsOnBudgets() {
+    fun homeCarryOpensTheCurrentMonthsTotalAndSavingReturnsToHome() {
         val nav = showWithNav()
+        val title = text(R.string.home_carry_title)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(title).performClick()
 
-        compose.runOnIdle { nav.navigate(Routes.budgetPlan(YearMonth.of(2026, 11))) }
+        assertEquals(Routes.BUDGET_PLAN, compose.runOnIdle { nav.currentDestination?.route })
+        val args = compose.runOnIdle { nav.currentBackStackEntry!!.arguments!! }
+        assertEquals(YearMonth.now().toString(), args.getString(PlanEditorViewModel.ARG_MONTH))
+        assertFalse(args.getBoolean(PlanEditorViewModel.ARG_START_SPLIT))
+        assertFalse(args.getBoolean(PlanEditorViewModel.ARG_TICK_CARRY))
         compose.runOnIdle { nav.closePlanEditor() }
-
-        assertEquals(listOf(Routes.TRANSACTIONS, Routes.BUDGETS), routes(nav))
+        assertEquals(listOf(Routes.TRANSACTIONS), routes(nav))
     }
 
     private fun signedIn(user: UserInfo) = SessionState.SignedIn(user, Instant.now().plusSeconds(86_400 * 20L), false)
