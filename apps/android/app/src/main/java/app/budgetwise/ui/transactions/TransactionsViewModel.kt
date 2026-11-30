@@ -2,6 +2,7 @@ package app.budgetwise.ui.transactions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.budgetwise.MonthPlanSource
 import app.budgetwise.NetworkStatus
 import app.budgetwise.SyncControls
 import app.budgetwise.TransactionStore
@@ -20,6 +21,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -63,9 +66,9 @@ sealed interface DayLine {
     }
 }
 
-/** Totals for [month]. [balance] is negative when more went out than came in. */
-data class MonthSummary(val month: YearMonth, val spent: Long = 0, val income: Long = 0) {
-    val balance: Long get() = income - spent
+/** Cash available this month: its saved opening amount plus recorded income, less recorded spending. */
+data class MonthSummary(val month: YearMonth, val spent: Long = 0, val income: Long = 0, val carriedOver: Long = 0) {
+    val balance: Long get() = carriedOver + income - spent
 }
 
 data class TransactionsUiState(
@@ -145,14 +148,14 @@ internal fun dayLines(rows: List<Transaction>): List<DayLine> {
     }
 }
 
-internal fun monthSummary(rows: List<Transaction>, month: YearMonth): MonthSummary {
+internal fun monthSummary(rows: List<Transaction>, month: YearMonth, carriedOver: Long = 0): MonthSummary {
     var spent = 0L
     var income = 0L
     for (row in rows) {
         if (YearMonth.from(row.date) != month) continue
         if (row.type == TxType.EXPENSE) spent += row.amountKyat else income += row.amountKyat
     }
-    return MonthSummary(month, spent, income)
+    return MonthSummary(month, spent, income, carriedOver)
 }
 
 /**
@@ -161,9 +164,11 @@ internal fun monthSummary(rows: List<Transaction>, month: YearMonth): MonthSumma
  * user leaves the screen.
  * Deletes run in [appScope], so leaving the screen never cancels one half way.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class TransactionsViewModel @Inject constructor(
     private val transactions: TransactionStore,
+    private val plans: MonthPlanSource,
     private val sync: SyncControls,
     settings: SettingsStore,
     network: NetworkStatus,
@@ -186,21 +191,41 @@ class TransactionsViewModel @Inject constructor(
     val events: Flow<TransactionsEvent> = _events.receiveAsFlow()
     private var refreshJob: Job? = null
 
-    /** This month and last, for the chart; read once when the screen opens, like "today". */
-    private val dailySpend = YearMonth.from(LocalDate.now(clock)).let { month ->
-        transactions.observeDailySpend(month.minusMonths(1).atDay(1), month.atEndOfMonth())
+    private val day = MutableStateFlow(LocalDate.now(clock))
+    private var planRefreshJob: Job? = null
+
+    /** Read the device date again when Home resumes, including when a new calendar month has started. */
+    fun onHomeResumed() {
+        day.value = LocalDate.now(clock)
+        refreshPlan()
     }
 
-    val state: StateFlow<TransactionsUiState> =
-        combine(transactions.observe(), local, settings.myanmarDigits, network.online, dailySpend) { rows, l, digits, online, daily ->
-            val today = LocalDate.now(clock)
+    private fun refreshPlan() {
+        val month = YearMonth.from(day.value)
+        planRefreshJob?.cancel()
+        planRefreshJob = viewModelScope.launch {
+            try {
+                plans.refresh(month, month)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Continue showing the same account's Room copy if a refresh fails.
+            }
+        }
+    }
+
+    val state: StateFlow<TransactionsUiState> = day.flatMapLatest { today ->
+        val month = YearMonth.from(today)
+        val dailySpend = transactions.observeDailySpend(month.minusMonths(1).atDay(1), month.atEndOfMonth())
+        val monthlyData = combine(plans.observe(month), dailySpend) { plan, daily -> plan to daily }
+        combine(transactions.observe(), local, settings.myanmarDigits, network.online, monthlyData) { rows, l, digits, online, (plan, daily) ->
             val (hidden, visible) = rows.partition { it.clientId in l.hidden }
             val spending = withoutRows(daily, hidden)
             TransactionsUiState(
                 today = today,
                 loading = false,
                 days = groupByDay(visible),
-                summary = monthSummary(visible, YearMonth.from(today)),
+                summary = monthSummary(visible, month, plan?.carriedOverKyat ?: 0),
                 myanmarDigits = digits,
                 refreshing = l.refreshRequested,
                 pendingDelete = l.pendingDelete?.key,
@@ -210,7 +235,8 @@ class TransactionsViewModel @Inject constructor(
                 pace = monthPace(spending, today),
                 categories = categoryBreakdown(spending, today),
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionsUiState(today = LocalDate.now(clock)))
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionsUiState(today = day.value))
 
     /**
      * Swiped away: hide the line (an entry, or every entry of a receipt) and offer Undo. A line still waiting for its
@@ -279,6 +305,8 @@ class TransactionsViewModel @Inject constructor(
      */
     fun refresh() {
         if (refreshJob?.isActive == true) return
+        day.value = LocalDate.now(clock)
+        refreshPlan()
         val baseline = sync.lastResult.value
         sync.syncNow()
         refreshJob = viewModelScope.launch {

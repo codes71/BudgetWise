@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
@@ -21,6 +22,7 @@ import app.budgetwise.data.model.Budget
 import app.budgetwise.data.model.EndCheck
 import app.budgetwise.data.model.MonthPlan
 import app.budgetwise.data.net.ApiResult
+import app.budgetwise.nlu.TxType
 import app.budgetwise.testing.FakeBudgetSource
 import app.budgetwise.testing.FakeCategorySource
 import app.budgetwise.testing.FakeMonthPlanSource
@@ -95,6 +97,18 @@ class PlanEditorScreenTest {
     }
 
     @Test
+    fun firstPlanLetsMeAddCashAlongsideMyRecordedSalary() {
+        store.rows.value = listOf(testTransaction("Salary", 800_000, LocalDate.parse("2026-11-01"), type = TxType.INCOME))
+        show()
+        compose.onNode(hasText("Add what's left from October") and hasClickAction()).assertIsOff().performClick()
+        compose.onNodeWithContentDescription(text(R.string.plan_carry_amount)).performScrollTo().performTextReplacement("၁၅၀၀၀၀")
+        compose.onNode(hasText("Next: split 9.5 lakh") and hasClickAction()).performClick()
+        compose.onNode(hasText("Save November budget") and hasClickAction()).performClick()
+        assertEquals(MonthPlan(november, 800_000, 150_000, emptyList()), plans.saved.single())
+        assertEquals(1, store.rows.value.size)
+    }
+
+    @Test
     fun withoutLastMonthsPlanStepOneShowsWhatWasSpentBefore() {
         store.rows.value = listOf(
             testTransaction("rice", 1_842_300, LocalDate.parse("2026-10-10")),
@@ -102,14 +116,14 @@ class PlanEditorScreenTest {
         )
         show()
 
-        compose.onNodeWithText(text(R.string.plan_how_much_this_month), substring = true, ignoreCase = true).assertIsDisplayed()
-        compose.onNodeWithText("1,842,300 Ks").assertIsDisplayed()
-        compose.onNodeWithText("1,910,450 Ks").assertIsDisplayed()
-        compose.onNodeWithText("About 18.8 lakh a month. You set a new budget each month.").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.plan_new_money, "November"), substring = true, ignoreCase = true).assertIsDisplayed()
+        compose.onNodeWithText("1,842,300 Ks").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("1,910,450 Ks").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("About 18.8 lakh a month. You set a new budget each month.").performScrollTo().assertIsDisplayed()
         // Nothing typed yet: Next waits for an amount.
         compose.onNode(hasText(text(R.string.plan_next, "0 Ks")) and hasClickAction()).assertIsNotEnabled()
 
-        compose.onNode(hasText("15 lakh") and hasClickAction()).performClick()
+        compose.onNode(hasText("15 lakh") and hasClickAction()).performScrollTo().performClick()
         compose.onNode(hasText("Next: split 15 lakh") and hasClickAction()).assertIsEnabled()
     }
 
@@ -138,7 +152,7 @@ class PlanEditorScreenTest {
     fun aSplitOverTheMonthBlocksSaveUntilTheMonthIsRaised() {
         plans.plans.value = listOf(octoberPlan.copy(endCheck = null))
         show()
-        compose.onNode(hasText("15 lakh") and hasClickAction()).performClick()
+        compose.onNode(hasText("15 lakh") and hasClickAction()).performScrollTo().performClick()
         compose.onNode(hasText("Next: split 15 lakh") and hasClickAction()).performClick()
 
         // A share opens its sheet; typing there changes the split behind it.

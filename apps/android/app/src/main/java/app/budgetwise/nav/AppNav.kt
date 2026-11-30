@@ -217,12 +217,11 @@ internal fun NavController.closeScanSaved(saved: ScanEvent.Saved) {
 }
 
 /**
- * Back to Budgets after a plan is saved: the tab when the editor was opened from it, else Budgets in the editor's
- * place (the editor opened after an end check). A second call (the editor already gone) does nothing.
+ * After a save, go back to the screen that opened the editor. A month-end check returns to Budgets.
  */
 internal fun NavController.closePlanEditor() {
     if (currentDestination?.route != Routes.BUDGET_PLAN) return
-    if (previousBackStackEntry?.destination?.route == Routes.BUDGET_TRANSACTIONS) {
+    if (previousBackStackEntry?.destination?.route in listOf(Routes.TRANSACTIONS, Routes.BUDGET_TRANSACTIONS)) {
         popBackStack()
         return
     }
@@ -504,6 +503,11 @@ fun AppNav(
                     onSettings = ::openSettings,
                     onSignIn = ::openSignIn,
                     onAddManual = { navController.navigate(Routes.MANUAL) { launchSingleTop = true } },
+                    onOpenCarry = { month ->
+                        if (navController.currentDestination?.route == Routes.TRANSACTIONS) {
+                            navController.navigate(Routes.budgetPlan(month)) { launchSingleTop = true }
+                        }
+                    },
                     onOpenVoice = ::openVoice,
                     onOpenScan = ::openScan,
                     onOpenEntry = { navController.navigate(Routes.editEntry(it)) { launchSingleTop = true } },

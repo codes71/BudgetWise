@@ -89,6 +89,7 @@ import app.budgetwise.ui.common.CategoryBadge
 import app.budgetwise.ui.common.FieldError
 import app.budgetwise.ui.common.KyatGroupingTransformation
 import app.budgetwise.ui.common.LAKH
+import app.budgetwise.ui.common.MAX_KYAT
 import app.budgetwise.ui.common.Lucide
 import app.budgetwise.ui.common.PrimaryButton
 import app.budgetwise.ui.common.SageRule
@@ -130,6 +131,7 @@ fun PlanEditorRoute(onClose: () -> Unit, onSaved: () -> Unit, viewModel: PlanEdi
             onNewMoneyChange = viewModel::onNewMoneyChange,
             onPickLakh = viewModel::onPickLakh,
             onCarryTicked = viewModel::onCarryTicked,
+            onCarryChange = viewModel::onCarryChange,
             onNext = viewModel::next,
             onOpenShare = viewModel::openShare,
             onCloseShare = viewModel::closeShare,
@@ -152,6 +154,7 @@ class PlanEditorActions(
     val onNewMoneyChange: (String) -> Unit = {},
     val onPickLakh: (Long) -> Unit = {},
     val onCarryTicked: (Boolean) -> Unit = {},
+    val onCarryChange: (String) -> Unit = {},
     val onNext: () -> Unit = {},
     val onOpenShare: (String) -> Unit = {},
     val onCloseShare: () -> Unit = {},
@@ -190,6 +193,7 @@ fun PlanEditorScreen(state: PlanEditorUiState, actions: PlanEditorActions, modif
                 onNewMoneyChange = { if (currentStep.value == PlanStep.TOTAL) currentActions.value.onNewMoneyChange(it) },
                 onPickLakh = { if (currentStep.value == PlanStep.TOTAL) currentActions.value.onPickLakh(it) },
                 onCarryTicked = { if (currentStep.value == PlanStep.TOTAL) currentActions.value.onCarryTicked(it) },
+                onCarryChange = { if (currentStep.value == PlanStep.TOTAL) currentActions.value.onCarryChange(it) },
                 onNext = { if (currentStep.value == PlanStep.TOTAL) currentActions.value.onNext() },
                 onOpenShare = { if (currentStep.value == PlanStep.SPLIT) currentActions.value.onOpenShare(it) },
                 onOpenAddCategory = { if (currentStep.value == PlanStep.SPLIT) currentActions.value.onOpenAddCategory() },
@@ -237,20 +241,19 @@ private fun ColumnScope.TotalStep(state: PlanEditorUiState, actions: PlanEditorA
             return@Column
         }
         MotionReveal(state.stale) { StaleNote(Modifier.padding(bottom = 20.dp)) }
-        val label = when {
-            state.carry != null -> stringResource(R.string.plan_new_money, name)
-            state.isThisMonth -> stringResource(R.string.plan_how_much_this_month)
-            else -> stringResource(R.string.plan_how_much, name)
-        }
+        val label = stringResource(R.string.plan_new_money, name)
         BudgetLabel(label)
         NewMoneyField(state, label, actions.onNewMoneyChange, Modifier.padding(top = 14.dp))
-        LakhChipRow(state, actions.onPickLakh, Modifier.padding(top = 24.dp))
-        val carry = state.carry
-        if (carry != null) {
-            CarryCard(state, carry, actions.onCarryTicked, Modifier.padding(top = 32.dp))
-            MonthTotal(state)
-        } else if (state.spentBefore.isNotEmpty()) {
-            SpentBefore(state, Modifier.padding(top = 36.dp))
+        Text(stringResource(R.string.plan_salary_hint), style = BudgetWiseTheme.type.size13,
+            color = colors.muted, modifier = Modifier.padding(top = 8.dp))
+        LakhChipRow(state, actions.onPickLakh, Modifier.padding(top = 16.dp))
+        CarryCard(state, actions, Modifier.padding(top = 24.dp))
+        if (state.carryTicked || state.carry != null) MonthTotal(state)
+        if (state.totalKyat > MAX_KYAT) {
+            FieldError(stringResource(R.string.plan_total_too_large), Modifier.padding(top = 12.dp))
+        }
+        if (state.carry == null && !state.carryTicked && state.spentBefore.isNotEmpty()) {
+            SpentBefore(state, Modifier.padding(top = 24.dp))
         }
     }
     Box(Modifier.fillMaxWidth().background(colors.ground).padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp)) {
@@ -280,7 +283,7 @@ private fun StaleNote(modifier: Modifier = Modifier) {
 
 /**
  * The new money, big and without a box, on the phone's own number keyboard, then the sage rule with the amount in
- * lakh. The keyboard comes up by itself only when there is nothing in it yet.
+ * lakh. The keyboard opens on tap so both sources of money are visible on entry.
  */
 @Composable
 private fun NewMoneyField(state: PlanEditorUiState, label: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
@@ -288,9 +291,6 @@ private fun NewMoneyField(state: PlanEditorUiState, label: String, onChange: (St
     val type = BudgetWiseTheme.type
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
-    LaunchedEffect(state.loaded) {
-        if (state.loaded && state.newMoneyDigits.isEmpty()) focus.requestFocus()
-    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BigAmountField(
             digits = state.newMoneyDigits,
@@ -334,6 +334,7 @@ private fun BigAmountField(
     focus: FocusRequester,
     style: TextStyle,
     unitStyle: TextStyle,
+    fillField: Boolean = false,
     onDone: () -> Unit,
 ) {
     val colors = BudgetWiseTheme.colors
@@ -349,7 +350,7 @@ private fun BigAmountField(
             onValueChange = onChange,
             // No label on screen: TalkBack says what the figure is. As wide as the figure, so "Ks" follows it.
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f, fill = fillField)
                 .width(IntrinsicSize.Max)
                 .alignByBaseline()
                 .focusRequester(focus)
@@ -402,40 +403,61 @@ private fun LakhChipRow(state: PlanEditorUiState, onPick: (Long) -> Unit, modifi
     }
 }
 
-/** "Add what's left from October": a checkbox card with the amount it adds, in sage while ticked. */
+/** Salary and opening money have their own fields so the same money never becomes two income entries. */
 @Composable
-private fun CarryCard(state: PlanEditorUiState, carry: Carry, onTicked: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+private fun CarryCard(state: PlanEditorUiState, actions: PlanEditorActions, modifier: Modifier = Modifier) {
     val colors = BudgetWiseTheme.colors
     val type = BudgetWiseTheme.type
-    val ticked = state.carryTicked
     val shape = RoundedCornerShape(20.dp)
+    val carry = state.carry
     val detail = when {
+        carry == null || carry.amountKyat != state.carryDigits.toLongOrNull() -> stringResource(R.string.plan_carry_hint)
         carry.checkedOn != null -> stringResource(R.string.plan_carry_checked, localizedDate(carry.checkedOn, "dMMMM", state.myanmarDigits))
         carry.saved -> stringResource(R.string.plan_carry_saved)
-        else -> stringResource(R.string.plan_carry_not_checked)
+        carry.fromEntries -> stringResource(R.string.plan_carry_from_entries)
+        else -> stringResource(R.string.plan_carry_from_budget)
     }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (ticked) colors.accent.copy(alpha = 0.12f) else colors.ground)
-            .border(1.dp, if (ticked) colors.accent else colors.hairline, shape)
-            .toggleable(value = ticked, enabled = state.loaded && !state.saving, role = Role.Checkbox, onValueChange = onTicked)
-            .padding(20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    Column(
+        modifier.fillMaxWidth().clip(shape)
+            .background(if (state.carryTicked) colors.accent.copy(alpha = 0.12f) else colors.ground)
+            .border(1.dp, if (state.carryTicked) colors.accent else colors.hairline, shape),
     ) {
-        KitCheckbox(ticked)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.plan_carry_title, monthName(carry.from)), style = type.size15.semibold, color = colors.ink)
-            Text(detail, style = type.size13, color = colors.muted)
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = state.carryTicked, enabled = state.loaded && !state.saving,
+                    role = Role.Checkbox, onValueChange = actions.onCarryTicked)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KitCheckbox(state.carryTicked)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.plan_carry_title, monthName(state.previousMonth)), style = type.size15.semibold, color = colors.ink)
+                Text(detail, style = type.size13, color = colors.muted)
+                if (!state.carryTicked && state.carryDigits.isNotEmpty()) {
+                    Text(formatKyat(state.carryDigits.toLong(), state.myanmarDigits), style = type.size15.semibold, color = colors.ink)
+                }
+            }
         }
-        Text(
-            "+" + groupDigits(carry.amountKyat, state.myanmarDigits),
-            style = type.size16.bold.copy(fontFeatureSettings = "tnum"),
-            color = if (ticked) colors.accent else colors.muted,
-            maxLines = 1,
-        )
+        if (state.carryTicked) {
+            val label = stringResource(R.string.plan_carry_amount)
+            val keyboard = LocalSoftwareKeyboardController.current
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                Text(label, style = type.size13.medium, color = colors.muted)
+                BigAmountField(
+                    digits = state.carryDigits,
+                    onChange = actions.onCarryChange,
+                    label = label,
+                    myanmarDigits = state.myanmarDigits,
+                    enabled = !state.saving,
+                    focus = remember { FocusRequester() },
+                    style = type.size22.bold,
+                    unitStyle = type.size16.medium,
+                    fillField = true,
+                    onDone = { keyboard?.hide() },
+                )
+            }
+        }
     }
 }
 
@@ -540,7 +562,8 @@ private fun ColumnScope.SplitStep(state: PlanEditorUiState, actions: PlanEditorA
             val missing = noteState.missingShares.firstOrNull()
             if (noteState.over || missing != null) {
                 Box(Modifier.padding(bottom = 12.dp)) {
-                    if (noteState.over) RaiseMonth(noteState, actions.onRaiseMonth)
+                    if (noteState.splitKyat > MAX_KYAT) FieldError(stringResource(R.string.plan_shares_too_large))
+                    else if (noteState.over) RaiseMonth(noteState, actions.onRaiseMonth)
                     else if (missing != null) Text(
                         stringResource(R.string.plan_share_missing, categoryLabel(missing)),
                         style = type.size14,

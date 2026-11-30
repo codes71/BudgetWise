@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_carry_title">Money from last month</string>
+    <string name="home_carry_add">Add</string>
+</resources>

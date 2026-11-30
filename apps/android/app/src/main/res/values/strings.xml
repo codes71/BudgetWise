@@ -126,7 +126,7 @@
     <string name="manual_amount">Amount</string>
     <string name="manual_amount_error_missing">Enter an amount</string>
     <string name="manual_amount_error_zero">The amount must be more than 0</string>
-    <string name="manual_income_note">Income is saved under Income.</string>
+    <string name="manual_income_note">For leftover cash, open Transactions and tap “Money from last month”.</string>
     <string name="manual_category">Category</string>
     <string name="manual_category_error">Pick a category</string>
     <string name="manual_description">Description</string>
@@ -203,7 +203,7 @@
     <string name="budgets_everything_else">Everything else</string>
     <!-- Before the month's first plan -->
     <string name="budgets_first_headline">One amount for the month. Then split it.</string>
-    <string name="budgets_first_body">Say you have 20 lakh. Give Housing, Food and Groceries their share, and whatever you don\'t split covers everything else.</string>
+    <string name="budgets_first_body">Start with your salary and any money left from last month. Then choose how much to spend in each category.</string>
     <string name="budgets_first_set">Set %1$s\'s budget</string>
     <!-- %1$s is an amount ("1,842,300 Ks"), %2$s last month's name -->
     <string name="budgets_first_spent">You spent %1$s in %2$s</string>
@@ -214,13 +214,17 @@
 
     <!-- The plan editor. Step 1: the month's total; step 2: its split into shares. -->
     <string name="plan_month_budget">%1$s budget</string>
-    <string name="plan_how_much_this_month">How much can you spend this month?</string>
-    <string name="plan_how_much">How much can you spend in %1$s?</string>
-    <string name="plan_new_money">New money for %1$s</string>
+    <string name="plan_new_money">Salary and other new money for %1$s</string>
+    <string name="plan_salary_hint">This sets your budget. Record salary as income to update your balance in Transactions.</string>
+    <string name="plan_carry_hint">Enter the money you still have from last month.</string>
+    <string name="plan_carry_amount">Amount to carry over</string>
+    <string name="plan_carry_from_entries">Suggested from last month’s recorded income and spending.</string>
+    <string name="plan_carry_from_budget">Suggested from last month’s unspent budget.</string>
+    <string name="plan_shares_too_large">Reduce the category amounts to save this budget.</string>
+    <string name="plan_total_too_large">Reduce one of the amounts to save this budget.</string>
     <string name="plan_carry_title">Add what\'s left from %1$s</string>
     <!-- %1$s is a date: "1 November" -->
     <string name="plan_carry_checked">You checked it on %1$s</string>
-    <string name="plan_carry_not_checked">Not checked yet</string>
     <!-- Under the carry when it is the amount this month's plan was saved with -->
     <string name="plan_carry_saved">As saved in this plan</string>
     <!-- %1$s is the total in lakh ("22.8 lakh"), %2$s a month -->

@@ -17,7 +17,9 @@ import app.budgetwise.data.prefs.SettingsStore
 import app.budgetwise.data.repo.CategoryRepository
 import app.budgetwise.di.DeviceClock
 import app.budgetwise.ui.common.LAKH
+import app.budgetwise.ui.common.MAX_KYAT
 import app.budgetwise.ui.common.typedKyatDigits
+import app.budgetwise.ui.transactions.monthSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import java.time.LocalDate
@@ -53,7 +55,7 @@ enum class SaveError { NETWORK, SPLIT_OVER_TOTAL, UNKNOWN_CATEGORY, SIGN_IN, OTH
  * phone's zone), else its computed leftover (not checked yet). [saved] when it is the amount this month's plan was
  * saved with, kept as it was.
  */
-data class Carry(val from: YearMonth, val amountKyat: Long, val checkedOn: LocalDate?, val saved: Boolean = false)
+data class Carry(val from: YearMonth, val amountKyat: Long, val checkedOn: LocalDate?, val saved: Boolean = false, val fromEntries: Boolean = false)
 
 /** One category's share as typed: plain digits, empty while it has no amount. */
 data class ShareDraft(val category: String, val digits: String) {
@@ -68,8 +70,6 @@ data class MonthSpent(val month: YearMonth, val amountKyat: Long)
 
 data class PlanEditorUiState(
     val month: YearMonth,
-    /** [month] is the phone's current month: step 1 asks about "this month". */
-    val isThisMonth: Boolean = false,
     /** False while the starting values are read; the form waits, so nothing typed is ever replaced. */
     val loaded: Boolean = false,
     val step: PlanStep = PlanStep.TOTAL,
@@ -77,6 +77,7 @@ data class PlanEditorUiState(
     val newMoneyDigits: String = "",
     val carry: Carry? = null,
     val carryTicked: Boolean = false,
+    val carryDigits: String = "",
     /** In the order the user set them; saved in this order. */
     val shares: List<ShareDraft> = emptyList(),
     val startedFrom: StartedFrom = StartedFrom.NOTHING,
@@ -106,8 +107,7 @@ data class PlanEditorUiState(
 
     val newMoneyKyat: Long get() = newMoneyDigits.toLongOrNull() ?: 0L
 
-    /** What is carried over: the carry's amount while its box is ticked. */
-    val carriedKyat: Long get() = if (carryTicked) carry?.amountKyat ?: 0L else 0L
+    val carriedKyat: Long get() = if (carryTicked) carryDigits.toLongOrNull() ?: 0L else 0L
 
     val totalKyat: Long get() = newMoneyKyat + carriedKyat
 
@@ -128,9 +128,9 @@ data class PlanEditorUiState(
     val unshared: List<String>
         get() = if (shares.size >= MAX_SHARES) emptyList() else categories.filter { c -> shares.none { it.category == c } }
 
-    val canGoOn: Boolean get() = loaded && totalKyat > 0
+    val canGoOn: Boolean get() = loaded && totalKyat in 1..MAX_KYAT && (!carryTicked || carriedKyat > 0)
 
-    val canSave: Boolean get() = loaded && !saving && totalKyat > 0 && !over && missingShares.isEmpty()
+    val canSave: Boolean get() = canGoOn && !saving && !over && missingShares.isEmpty()
 
     companion object {
         /** The server's limit on shares in one plan. */
@@ -153,9 +153,8 @@ internal data class PlanStart(
 
 /**
  * The editor's starting values for [month]: its own plan if it has one; else last month's new money and shares; else
- * the legacy budgets as shares, with the new money left for the user. The carry card is there when last month has a
- * plan (or this plan already carries something) and something would be carried. A saved plan that carries something
- * keeps that amount, ticked. Otherwise it is last month's checked on-hand amount when there is one, else last month's
+ * the legacy budgets as shares, with the new money left for the user. Recorded income seeds an unsaved month when available.
+ * A saved plan keeps its carry amount ticked. Otherwise it is last month's checked on-hand amount when there is one, else last month's
  * computed leftover, never below 0, ticked only when checked and the plan is new. [tickCarry] (straight after the end
  * check) takes the checked amount and ticks it, also on a saved plan.
  */
@@ -167,6 +166,8 @@ internal fun planStart(
     previousSpentKyat: Long,
     tickCarry: Boolean = false,
     zone: ZoneId = ZoneId.systemDefault(),
+    recordedIncomeKyat: Long = 0,
+    previousIncomeKyat: Long = 0,
 ): PlanStart {
     fun drafts(shares: List<Budget>) = shares.filter { it.limitKyat > 0 }.distinctBy { it.category }.map { ShareDraft(it.category, it.limitKyat.toString()) }
     fun dayOf(check: EndCheck?) = check?.checkedAt?.atZone(zone)?.toLocalDate()
@@ -192,10 +193,11 @@ internal fun planStart(
             amountKyat = previous.endCheck?.onHandKyat ?: (previous.totalKyat - previousSpentKyat).coerceAtLeast(0),
             checkedOn = dayOf(previous.endCheck),
         )
-        else -> null
-    }?.takeIf { it.amountKyat > 0 }
+        else -> Carry(month.minusMonths(1), previousIncomeKyat - previousSpentKyat, checkedOn = null, fromEntries = true)
+    }.takeIf { it.amountKyat in 1..MAX_KYAT }
     val ticked = carry != null && (keepSaved || tickCarry || (existing == null && carry.checkedOn != null))
-    return PlanStart(if (newMoney > 0) newMoney.toString() else "", shares, from, carry, ticked)
+    val startingMoney = if (existing == null && recordedIncomeKyat in 1..MAX_KYAT) recordedIncomeKyat else newMoney
+    return PlanStart(if (startingMoney > 0) startingMoney.toString() else "", shares, from, carry, ticked)
 }
 
 /** Spending before [month], for the hints: last month per category, the averages, and the months' totals. */
@@ -248,7 +250,7 @@ class PlanEditorViewModel @Inject constructor(
     private val startSplit: Boolean = handle.get<Boolean>(ARG_START_SPLIT) ?: false
     private val selectedCategory: String? = handle.get<String>(ARG_SELECTED_CATEGORY)?.takeIf { it.isNotEmpty() }
 
-    private val _state = MutableStateFlow(PlanEditorUiState(month = month, isThisMonth = month == YearMonth.now(clock)))
+    private val _state = MutableStateFlow(PlanEditorUiState(month = month))
     val state: StateFlow<PlanEditorUiState> = _state.asStateFlow()
 
     private val _events = Channel<PlanEditorEvent>(Channel.BUFFERED)
@@ -270,7 +272,13 @@ class PlanEditorViewModel @Inject constructor(
                 val previous = plans.observe(month.minusMonths(1)).first()
                 usedLegacy = existing == null && previous == null
                 val legacy = if (usedLegacy) budgets.observe().first() else emptyList()
-                planStart(month, existing, previous, legacy, spentIn(rows.first(), month.minusMonths(1)), tickCarry, zone)
+                val entries = rows.first()
+                val prior = monthSummary(entries, month.minusMonths(1))
+                planStart(
+                    month, existing, previous, legacy, prior.spent, tickCarry, zone,
+                    recordedIncomeKyat = monthSummary(entries, month).income,
+                    previousIncomeKyat = prior.income,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -286,6 +294,7 @@ class PlanEditorViewModel @Inject constructor(
                     startedFrom = start.startedFrom,
                     carry = start.carry,
                     carryTicked = start.carryTicked,
+                    carryDigits = start.carry?.amountKyat?.toString().orEmpty(),
                     // Resolve the route only after the refreshed plan has been read. Never invent a removed share.
                     step = if (startSplit && start.startedFrom == StartedFrom.PLAN) {
                         handle.get<String>(STATE_DIRECT_STEP)?.let { saved -> PlanStep.entries.firstOrNull { step -> step.name == saved } } ?: PlanStep.SPLIT
@@ -334,6 +343,13 @@ class PlanEditorViewModel @Inject constructor(
     fun onPickLakh(lakhs: Long) = _state.update { it.copy(newMoneyDigits = (lakhs * LAKH).toString(), saveError = null).settled() }
 
     fun onCarryTicked(ticked: Boolean) = _state.update { it.copy(carryTicked = ticked, saveError = null).settled() }
+
+    fun onCarryChange(text: String) {
+        _state.update { state ->
+            val digits = typedKyatDigits(text, state.carryDigits)
+            if (digits == null || !state.carryTicked) state else state.copy(carryDigits = digits, saveError = null).settled()
+        }
+    }
 
     /** Step 1's Next: on to the split, once the month has a total. */
     fun next() {
@@ -417,7 +433,7 @@ class PlanEditorViewModel @Inject constructor(
 
     /** "Raise the month to X": the new money that makes the total equal the split. */
     fun raiseMonth() = _state.update { s ->
-        if (!s.over) s else s.copy(newMoneyDigits = s.raisedNewMoneyKyat.toString(), saveError = null).settled()
+        if (!s.over || s.splitKyat > MAX_KYAT) s else s.copy(newMoneyDigits = s.raisedNewMoneyKyat.toString(), saveError = null).settled()
     }
 
     fun save() {

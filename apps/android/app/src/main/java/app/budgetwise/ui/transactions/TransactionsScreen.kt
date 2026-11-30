@@ -1,5 +1,9 @@
 package app.budgetwise.ui.transactions
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -55,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -68,7 +74,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.budgetwise.R
 import app.budgetwise.data.model.DailySpend
@@ -108,6 +116,7 @@ import app.budgetwise.ui.theme.semibold
 import app.budgetwise.ui.theme.tracked
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** What a scan just saved, for the "Added 3 entries" notice and its Undo. */
 data class ScanAdded(val clientIds: List<String>, val merchant: String?)
@@ -125,6 +134,7 @@ fun TransactionsRoute(
     onSettings: () -> Unit,
     onSignIn: () -> Unit,
     onAddManual: () -> Unit,
+    onOpenCarry: (YearMonth) -> Unit,
     onOpenVoice: () -> Unit,
     onOpenScan: () -> Unit,
     onOpenEntry: (String) -> Unit,
@@ -135,6 +145,17 @@ fun TransactionsRoute(
     voiceSetup: VoiceSetupViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LifecycleResumeEffect(viewModel, context) {
+        viewModel.onHomeResumed()
+        // Home can stay in the foreground across the end of the month, with no new ledger rows or resume event.
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = viewModel.onHomeResumed()
+        }
+        val changes = IntentFilter(Intent.ACTION_DATE_CHANGED).apply { addAction(Intent.ACTION_TIME_CHANGED) }
+        ContextCompat.registerReceiver(context, receiver, changes, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onPauseOrDispose { context.unregisterReceiver(receiver) }
+    }
     val sayIt = rememberSayIt(onOpenVoice, voiceSetup)
     val notices = remember { SnackbarHostState() }
 
@@ -219,6 +240,7 @@ fun TransactionsRoute(
         onChip = onChip,
         onSettings = onSettings,
         onAddManual = onAddManual,
+        onOpenCarry = onOpenCarry,
         onSayIt = sayIt,
         onScan = onOpenScan,
         onOpen = { line ->
@@ -241,6 +263,7 @@ fun TransactionsScreen(
     onChip: () -> Unit,
     onSettings: () -> Unit,
     onAddManual: () -> Unit,
+    onOpenCarry: (YearMonth) -> Unit,
     /** Null on a phone without the memory for voice: the first-day home offers typing and scanning only. */
     onSayIt: (() -> Unit)?,
     onScan: () -> Unit,
@@ -273,23 +296,26 @@ fun TransactionsScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
             ) {
-                when {
-                    state.loading -> item(key = "loading", contentType = "loading") { LoadingSkeleton() }
-                    state.isEmpty -> item(key = "empty") {
-                        Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                            EmptyState(
-                                icon = Lucide.Transactions,
-                                title = stringResource(R.string.transactions_empty_title),
-                                message = stringResource(R.string.transactions_empty_message),
-                                modifier = Modifier.padding(bottom = 48.dp),
-                                action = {
-                                    PrimaryButton(stringResource(R.string.transactions_add_first), onAddManual, icon = Lucide.Plus)
-                                },
-                            )
-                        }
+                if (state.loading) {
+                    item(key = "loading", contentType = "loading") { LoadingSkeleton() }
+                } else {
+                    item(key = "month", contentType = "month") {
+                        MonthHead(state, { onOpenCarry(state.summary.month) }, onAddManual, onSayIt, onScan)
                     }
-                    else -> {
-                        item(key = "month", contentType = "month") { MonthHead(state, onAddManual, onSayIt, onScan) }
+                    if (state.isEmpty) {
+                        item(key = "empty") {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                EmptyState(
+                                    icon = Lucide.Transactions,
+                                    title = stringResource(R.string.transactions_empty_title),
+                                    message = stringResource(R.string.transactions_empty_message),
+                                    action = {
+                                        PrimaryButton(stringResource(R.string.transactions_add_first), onAddManual, icon = Lucide.Plus)
+                                    },
+                                )
+                            }
+                        }
+                    } else {
                         days(state, onOpen, onDelete)
                     }
                 }
@@ -303,7 +329,7 @@ fun TransactionsScreen(
  * A compact remaining-balance surface, then the month's spending. Before the first expense, show the ways to add it.
  */
 @Composable
-private fun MonthHead(state: TransactionsUiState, onAddManual: () -> Unit, onSayIt: (() -> Unit)?, onScan: () -> Unit) {
+private fun MonthHead(state: TransactionsUiState, onOpenCarry: () -> Unit, onAddManual: () -> Unit, onSayIt: (() -> Unit)?, onScan: () -> Unit) {
     val colors = BudgetWiseTheme.colors
     val type = BudgetWiseTheme.type
     val month = monthName(state.summary.month)
@@ -317,40 +343,62 @@ private fun MonthHead(state: TransactionsUiState, onAddManual: () -> Unit, onSay
             color = colors.surface,
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(1.dp, colors.hairline),
-            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken },
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(stringResource(R.string.draft3_remaining_balance), style = type.size14, color = colors.muted)
-                    Text(month, style = type.size13.medium, color = colors.muted)
-                }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val currencyStyle = type.size20.medium
-                    val currencyWidth = measurer.measure(AnnotatedString("Ks"), currencyStyle, softWrap = false, maxLines = 1).size.width
-                    val available = constraints.maxWidth - currencyWidth - with(density) { 8.dp.roundToPx() }
-                    val styles = listOf(type.size44, type.size40, type.size32, type.size24, type.size20)
-                        .map { it.extraBold.tracked(-0.04f).copy(fontFeatureSettings = "tnum") }
-                    val amountStyle = styles.firstOrNull {
-                        measurer.measure(AnnotatedString(figure), it, softWrap = false, maxLines = 1).size.width <= available
-                    } ?: styles.last()
-                    // Extreme values remain complete and pannable, rather than being ellipsized or clipped away.
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            figure,
-                            style = amountStyle,
-                            color = if (balance < 0) colors.coralText else colors.ink,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.alignByBaseline(),
-                        )
-                        Text("Ks", style = currencyStyle, color = colors.muted, modifier = Modifier.alignByBaseline())
+            Column {
+                Column(
+                    Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(R.string.draft3_remaining_balance), style = type.size14, color = colors.muted)
+                        Text(month, style = type.size13.medium, color = colors.muted)
                     }
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val currencyStyle = type.size20.medium
+                        val currencyWidth = measurer.measure(AnnotatedString("Ks"), currencyStyle, softWrap = false, maxLines = 1).size.width
+                        val available = constraints.maxWidth - currencyWidth - with(density) { 8.dp.roundToPx() }
+                        val styles = listOf(type.size44, type.size40, type.size32, type.size24, type.size20)
+                            .map { it.extraBold.tracked(-0.04f).copy(fontFeatureSettings = "tnum") }
+                        val amountStyle = styles.firstOrNull {
+                            measurer.measure(AnnotatedString(figure), it, softWrap = false, maxLines = 1).size.width <= available
+                        } ?: styles.last()
+                        // Extreme values remain complete and pannable, rather than being ellipsized or clipped away.
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                figure,
+                                style = amountStyle,
+                                color = if (balance < 0) colors.coralText else colors.ink,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.alignByBaseline(),
+                            )
+                            Text("Ks", style = currencyStyle, color = colors.muted, modifier = Modifier.alignByBaseline())
+                        }
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = colors.hairline)
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpenCarry)
+                        .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(stringResource(R.string.home_carry_title), style = type.size14.medium, color = colors.ink, modifier = Modifier.weight(1f))
+                    val amount = if (state.summary.carriedOver > 0) {
+                        formatKyat(state.summary.carriedOver, state.myanmarDigits)
+                    } else {
+                        stringResource(R.string.home_carry_add)
+                    }
+                    Text(amount, style = type.size14.semibold, color = colors.accent, modifier = Modifier.widthIn(max = 132.dp))
+                    Icon(Lucide.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
                 }
             }
         }
         if (state.noExpensesYet) {
             FirstExpense(onAddManual, onSayIt, onScan, Modifier.padding(top = 24.dp))
-        } else {
+        } else if (!state.isEmpty) {
             SpendingCard(state.pace, state.categories, state.myanmarDigits, Modifier.padding(top = 24.dp))
         }
     }
@@ -671,6 +719,7 @@ private fun TransactionsScreenPreview() {
             onChip = {},
             onSettings = {},
             onAddManual = {},
+            onOpenCarry = {},
             onSayIt = {},
             onScan = {},
             onOpen = {},

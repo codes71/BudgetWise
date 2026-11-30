@@ -121,7 +121,7 @@
     <string name="manual_amount">ပမာဏ</string>
     <string name="manual_amount_error_missing">ပမာဏ ထည့်ပါ</string>
     <string name="manual_amount_error_zero">ပမာဏသည် ၀ ထက် များရပါမည်</string>
-    <string name="manual_income_note">ဝင်ငွေကို ဝင်ငွေ အမျိုးအစားအောက်တွင် သိမ်းပါမည်။</string>
+    <string name="manual_income_note">လက်ကျန်ငွေထည့်ရန် ငွေစာရင်းတွင် “ပြီးခဲ့သည့်လမှ လက်ကျန်ငွေ” ကို နှိပ်ပါ။</string>
     <string name="manual_category">အမျိုးအစား</string>
     <string name="manual_category_error">အမျိုးအစား ရွေးပါ</string>
     <string name="manual_description">အကြောင်းအရာ</string>
@@ -186,7 +186,7 @@
     <string name="budgets_everything_else">ကျန်အရာအားလုံး</string>
     <!-- Word joiners (\u2060) keep each word of the big headline on one line. -->
     <string name="budgets_first_headline">တစ်\u2060လ\u2060စာ ငွေ\u2060တစ်\u2060ခု\u2060တည်း။ ပြီး\u2060မှ ခွဲ\u2060ပါ။</string>
-    <string name="budgets_first_body">ဥပမာ သိန်း ၂၀ ရှိသည် ဆိုပါစို့။ အိမ်ရာ၊ အစားအသောက်နှင့် ကုန်စုံကို ဝေစု ခွဲပေးပါ။ မခွဲသည့် ငွေက ကျန်အရာအားလုံးအတွက် ဖြစ်ပါမည်။</string>
+    <string name="budgets_first_body">ဒီလ လစာနဲ့ ပြီးခဲ့တဲ့လက လက်ကျန်ငွေကို ပေါင်းထည့်ပါ။ ပြီးရင် ကဏ္ဍအလိုက် သုံးမယ့်ငွေကို ခွဲဝေပါ။</string>
     <string name="budgets_first_set">%1$sလ ဘတ်ဂျက် သတ်မှတ်မည်</string>
     <string name="budgets_first_spent">%2$sလတွင် %1$s သုံးခဲ့သည်</string>
     <string name="budgets_check_left">%1$sလ ကုန်ဆုံးချိန်တွင် %2$s ကျန်ခဲ့သည်။</string>
@@ -195,12 +195,16 @@
 
     <!-- The plan editor -->
     <string name="plan_month_budget">%1$sလ ဘတ်ဂျက်</string>
-    <string name="plan_how_much_this_month">ဒီလ ဘယ်လောက် သုံးနိုင်လဲ</string>
-    <string name="plan_how_much">%1$sလတွင် ဘယ်လောက် သုံးနိုင်လဲ</string>
-    <string name="plan_new_money">%1$sလအတွက် ငွေအသစ်</string>
+    <string name="plan_new_money">%1$sလအတွက် လစာနှင့် အခြားဝင်ငွေအသစ်</string>
+    <string name="plan_salary_hint">ဒီပမာဏက ဘတ်ဂျက်အတွက်ပါ။ ငွေစာရင်းက လက်ကျန်ငွေမှာ ပါဖို့ လစာကို ဝင်ငွေအဖြစ် မှတ်ပါ။</string>
+    <string name="plan_carry_hint">ပြီးခဲ့တဲ့လက ကျန်ရှိနေသေးတဲ့ ငွေကို ထည့်ပါ။</string>
+    <string name="plan_carry_amount">ဒီလသို့ သယ်လာမည့် လက်ကျန်ငွေ</string>
+    <string name="plan_carry_from_entries">ပြီးခဲ့တဲ့လက မှတ်ထားတဲ့ ဝင်ငွေနဲ့ အသုံးစရိတ်အရ တွက်ထားပါတယ်။</string>
+    <string name="plan_carry_from_budget">ပြီးခဲ့တဲ့လရဲ့ ဘတ်ဂျက်ထဲက မသုံးရသေးတဲ့ ငွေပါ။</string>
+    <string name="plan_shares_too_large">ဘတ်ဂျက်ကို သိမ်းရန် ကဏ္ဍများအတွက် ခွဲထားသည့် ပမာဏကို လျှော့ပါ။</string>
+    <string name="plan_total_too_large">ဘတ်ဂျက်ကို သိမ်းရန် ငွေပမာဏတစ်ခုကို လျှော့ပါ။</string>
     <string name="plan_carry_title">%1$sလ လက်ကျန်ကို ထည့်ပေါင်းမည်</string>
     <string name="plan_carry_checked">%1$s တွင် စစ်ထားသည်</string>
-    <string name="plan_carry_not_checked">မစစ်ရသေးပါ</string>
     <string name="plan_carry_saved">ဤဘတ်ဂျက်တွင် သိမ်းထားသည့်အတိုင်း</string>
     <string name="plan_total_note_ticked">%1$s။ %2$sလကို ငွေအသစ်ဖြင့်သာ စလိုလျှင် အမှန်ခြစ်ကို ဖြုတ်ပါ။</string>
     <string name="plan_total_note_unticked">%1$s။ %2$sလ လက်ကျန်ကို ထည့်ပေါင်းလိုလျှင် အမှန်ခြစ်ပါ။</string>
