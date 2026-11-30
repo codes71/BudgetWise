@@ -433,7 +433,7 @@ class PlanEditorViewModel @Inject constructor(
 
     /** "Raise the month to X": the new money that makes the total equal the split. */
     fun raiseMonth() = _state.update { s ->
-        if (!s.over) s else s.copy(newMoneyDigits = s.raisedNewMoneyKyat.toString(), saveError = null).settled()
+        if (!s.over || s.splitKyat > MAX_KYAT) s else s.copy(newMoneyDigits = s.raisedNewMoneyKyat.toString(), saveError = null).settled()
     }
 
     fun save() {

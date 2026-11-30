@@ -349,6 +349,17 @@ class PlanEditorViewModelTest {
     }
 
     @Test
+    fun raisingTheBudgetCannotExceedTheCombinedAmountLimit() = runTest {
+        plans.plans.value = listOf(octoberPlan)
+        val vm = vm()
+        vm.onShareChange("Housing", MAX_KYAT.toString())
+        vm.raiseMonth()
+        assertEquals(octoberPlan.newMoneyKyat, vm.state.value.newMoneyKyat)
+        assertTrue(vm.state.value.over)
+        assertFalse(vm.state.value.canSave)
+    }
+
+    @Test
     fun aShareWithoutAnAmountBlocksSave() = runTest {
         plans.plans.value = listOf(octoberPlan)
         val vm = vm()

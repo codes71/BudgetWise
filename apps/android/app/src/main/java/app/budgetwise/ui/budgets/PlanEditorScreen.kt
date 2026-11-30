@@ -410,9 +410,8 @@ private fun CarryCard(state: PlanEditorUiState, actions: PlanEditorActions, modi
     val type = BudgetWiseTheme.type
     val shape = RoundedCornerShape(20.dp)
     val carry = state.carry
-    val original = carry != null && carry.amountKyat == state.carryDigits.toLongOrNull()
     val detail = when {
-        !original || carry == null -> stringResource(R.string.plan_carry_hint)
+        carry == null || carry.amountKyat != state.carryDigits.toLongOrNull() -> stringResource(R.string.plan_carry_hint)
         carry.checkedOn != null -> stringResource(R.string.plan_carry_checked, localizedDate(carry.checkedOn, "dMMMM", state.myanmarDigits))
         carry.saved -> stringResource(R.string.plan_carry_saved)
         carry.fromEntries -> stringResource(R.string.plan_carry_from_entries)
@@ -563,7 +562,8 @@ private fun ColumnScope.SplitStep(state: PlanEditorUiState, actions: PlanEditorA
             val missing = noteState.missingShares.firstOrNull()
             if (noteState.over || missing != null) {
                 Box(Modifier.padding(bottom = 12.dp)) {
-                    if (noteState.over) RaiseMonth(noteState, actions.onRaiseMonth)
+                    if (noteState.splitKyat > MAX_KYAT) FieldError(stringResource(R.string.plan_shares_too_large))
+                    else if (noteState.over) RaiseMonth(noteState, actions.onRaiseMonth)
                     else if (missing != null) Text(
                         stringResource(R.string.plan_share_missing, categoryLabel(missing)),
                         style = type.size14,

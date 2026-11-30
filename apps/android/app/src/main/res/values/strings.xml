@@ -126,7 +126,7 @@
     <string name="manual_amount">Amount</string>
     <string name="manual_amount_error_missing">Enter an amount</string>
     <string name="manual_amount_error_zero">The amount must be more than 0</string>
-    <string name="manual_income_note">Enter new income here. Add any money left from last month on Home.</string>
+    <string name="manual_income_note">For leftover cash, open Transactions and tap “Money from last month”.</string>
     <string name="manual_category">Category</string>
     <string name="manual_category_error">Pick a category</string>
     <string name="manual_description">Description</string>
@@ -215,11 +215,12 @@
     <!-- The plan editor. Step 1: the month's total; step 2: its split into shares. -->
     <string name="plan_month_budget">%1$s budget</string>
     <string name="plan_new_money">Salary and other new money for %1$s</string>
-    <string name="plan_salary_hint">This sets your budget. Record salary as income to update your Home balance.</string>
+    <string name="plan_salary_hint">This sets your budget. Record salary as income to update your balance in Transactions.</string>
     <string name="plan_carry_hint">Enter the money you still have from last month.</string>
     <string name="plan_carry_amount">Amount to carry over</string>
     <string name="plan_carry_from_entries">Suggested from last month’s recorded income and spending.</string>
     <string name="plan_carry_from_budget">Suggested from last month’s unspent budget.</string>
+    <string name="plan_shares_too_large">Reduce the category amounts to save this budget.</string>
     <string name="plan_total_too_large">Reduce one of the amounts to save this budget.</string>
     <string name="plan_carry_title">Add what\'s left from %1$s</string>
     <!-- %1$s is a date: "1 November" -->
