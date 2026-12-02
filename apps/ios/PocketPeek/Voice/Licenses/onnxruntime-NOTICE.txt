@@ -1,0 +1,6 @@
+ONNX Runtime 1.24.2 for iOS, distributed in Microsoft's Microsoft.ML.OnnxRuntime NuGet package.
+Copyright (c) Microsoft Corporation. MIT License.
+https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.24.2
+
+The package includes LICENSE and ThirdPartyNotices.txt, distributed here as
+onnxruntime-LICENSE.txt and onnxruntime-ThirdPartyNotices.txt.
