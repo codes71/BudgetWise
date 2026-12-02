@@ -97,6 +97,13 @@ final class VoiceController: ObservableObject {
         catch { transfer = .failed(error.localizedDescription) }
     }
 
+    #if DEBUG
+    func setDemoListening(_ listening: Bool) {
+        guard ["-demo", "-voice-parity-fixture"].allSatisfy(ProcessInfo.processInfo.arguments.contains) else { return }
+        state = listening ? .recording : .idle
+    }
+    #endif
+
     func startRecording() async throws {
         guard inferenceTask == nil, transferredBytes == nil, !removingModels, recorder == nil else { throw VoiceFailure.busy }
         guard models.isReady else { throw VoiceFailure.modelsMissing }

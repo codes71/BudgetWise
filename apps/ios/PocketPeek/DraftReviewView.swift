@@ -38,7 +38,7 @@ private struct ReceiptSourcePhoto: View {
     }
 }
 
-private struct ReviewState: Codable { var signature: String; var entries: [ReviewEntry]; var receiptID: String; var combinedID: String? }
+private struct ReviewState: Codable { var signature: String; var entries: [ReviewEntry]; var receiptID: String; var combinedID: String?; var editedTranscript: String? }
 struct DraftReviewView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
@@ -50,6 +50,7 @@ struct DraftReviewView: View {
     let onSaved: (() -> Void)?
     let existingReceipt: [TransactionDTO]
     private let original: [DraftEntry]
+    @State private var editedTranscript: String
     @State private var entries: [ReviewEntry]
     @State private var receiptID = UUID().uuidString.lowercased()
     @State private var combinedID = UUID().uuidString.lowercased()
@@ -62,6 +63,7 @@ struct DraftReviewView: View {
     @State private var saved = false
     init(entries: [DraftEntry], source: TransactionSource, owner: String, transcript: String? = nil, receipt: ScanResult? = nil, image: Data? = nil, existingReceipt: [TransactionDTO] = [], onSaved: (() -> Void)? = nil) {
         original = entries; self.source = source; self.owner = owner; self.transcript = transcript; self.receipt = receipt; self.image = image; self.onSaved = onSaved; self.existingReceipt = existingReceipt
+        _editedTranscript = State(initialValue: transcript ?? "")
         _receiptID = State(initialValue: existingReceipt.first?.receiptId ?? UUID().uuidString.lowercased())
         _entries = State(initialValue: entries.map { entry in
             var reviewed = ReviewEntry(entry)
@@ -120,10 +122,13 @@ struct DraftReviewView: View {
                             NoticeView(message: store.text("A receipt from this merchant and date is already in your ledger. Check for duplicates.", "ဒီဆိုင်နဲ့ ဒီရက်စွဲက ပြေစာတစ်ခု ရှိပြီးသားဖြစ်နိုင်လို့ ထပ်နေသလား စစ်ပါ။"))
                         }
                     }
-                    if let transcript {
+                    if transcript != nil {
+                        VoiceWaveformCard(levels: nil, height: 76)
                         VStack(alignment: .leading, spacing: 6) {
                             Text(store.text("Your words", "သင့်စာသား")).font(.subheadline).foregroundStyle(PeekTheme.muted)
-                            Text(transcript).font(store.journalFont(.title3, weight: .semibold))
+                            TextField(store.text("Your words", "သင့်စာသား"), text: $editedTranscript, axis: .vertical)
+                                .font(store.journalFont(.title3, weight: .semibold)).lineLimit(2...8)
+                                .accessibilityIdentifier("voice-heard")
                         }
                         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                         .background(PeekTheme.wash, in: RoundedRectangle(cornerRadius: 17))
@@ -131,7 +136,11 @@ struct DraftReviewView: View {
                     if mismatch { reconciliation }
                     Text(store.text("Entries", "စာရင်းများ")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     ForEach($entries) { $entry in
-                        entryRow($entry)
+                        if source == .voice {
+                            entryFields($entry)
+                        } else {
+                            entryRow($entry)
+                        }
                         Divider()
                     }
                     if receipt?.kind == "receipt" { groupingOptions }
@@ -162,7 +171,7 @@ struct DraftReviewView: View {
         .navigationBarBackButtonHidden(saving)
         .task {
             guard !loaded else { return }; loaded = true
-            if let restored = store.loadDraft(ReviewState.self, owner: owner, key: source.rawValue + "-review"), restored.signature == signature { entries = restored.entries; receiptID = restored.receiptID; combinedID = restored.combinedID ?? combinedID }
+            if let restored = store.loadDraft(ReviewState.self, owner: owner, key: source.rawValue + "-review"), restored.signature == signature { entries = restored.entries; receiptID = restored.receiptID; combinedID = restored.combinedID ?? combinedID; editedTranscript = restored.editedTranscript ?? editedTranscript }
             let editingIDs = Set(existingReceipt.map(\.clientId))
             let existing = Set(store.transactions.map(\.clientId)).subtracting(editingIDs)
             for index in entries.indices {
@@ -173,6 +182,7 @@ struct DraftReviewView: View {
             else { persist() }
         }
         .onChange(of: entries) { _, _ in persist() }
+        .onChange(of: editedTranscript) { _, _ in persist() }
     }
     @ViewBuilder private func entryRow(_ binding: Binding<ReviewEntry>) -> some View {
         let row = binding.wrappedValue
@@ -207,31 +217,36 @@ struct DraftReviewView: View {
     }
 
     private func editDetails(_ binding: Binding<ReviewEntry>) -> some View {
-        let row = binding.wrappedValue
-        return Form {
-            Toggle(store.text("Include entry", "ဒီစာရင်းထည့်မည်"), isOn: binding.selected).disabled(row.duplicate)
-            if row.selected {
-                Picker(store.text("Type", "အမျိုးအစား"), selection: binding.type) {
-                    Text(store.text("Expense", "အသုံးစရိတ်")).tag(TransactionType.expense)
-                    Text(store.text("Income", "ဝင်ငွေ")).tag(TransactionType.income)
-                }.pickerStyle(.segmented)
-                LabeledContent(store.text("Amount (Ks)", "ပမာဏ (ကျပ်)")) {
-                    TextField(store.text("Amount (Ks)", "ပမာဏ (ကျပ်)"), text: binding.amount)
-                        .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing)
-                }
-                TextField(store.text("Description", "အကြောင်းအရာ"), text: binding.description, axis: .vertical)
-                if row.type == .expense {
-                    Picker(store.text("Category", "အမျိုးအစား"), selection: binding.category) {
-                        ForEach(Array(Set(store.categories + [row.category])).sorted(), id: \.self) { Text(store.categoryTitle($0)).tag($0) }
-                    }
-                }
-                DatePicker(store.text("Date", "ရက်စွဲ"), selection: Binding(get: { parseDate(binding.wrappedValue.date) ?? Date() }, set: { date in
-                    if let index = entries.firstIndex(where: { $0.id == row.id }) { setDate(Finance.date(date), at: index) }
-                }), in: ...Date(), displayedComponents: .date)
-            }
-        }
+        Form { entryFields(binding) }
         .scrollContentBackground(.hidden).background(PeekTheme.ground)
         .navigationTitle(store.text("Edit details", "အသေးစိတ်ပြင်မည်")).navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private func entryFields(_ binding: Binding<ReviewEntry>) -> some View {
+        let row = binding.wrappedValue
+        if source != .voice || entries.count > 1 || !row.selected {
+            Toggle(store.text("Include entry", "ဒီစာရင်းထည့်မည်"), isOn: binding.selected).disabled(row.duplicate)
+        }
+        if row.selected {
+            Picker(store.text("Type", "အမျိုးအစား"), selection: binding.type) {
+                Text(store.text("Expense", "အသုံးစရိတ်")).tag(TransactionType.expense)
+                Text(store.text("Income", "ဝင်ငွေ")).tag(TransactionType.income)
+            }.pickerStyle(.segmented)
+            LabeledContent(store.text("Amount (Ks)", "ပမာဏ (ကျပ်)")) {
+                TextField(store.text("Amount (Ks)", "ပမာဏ (ကျပ်)"), text: binding.amount)
+                    .keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier(source == .voice ? "voice-entry-amount" : "receipt-entry-amount")
+            }
+            TextField(store.text("Description", "အကြောင်းအရာ"), text: binding.description, axis: .vertical)
+            if row.type == .expense {
+                Picker(store.text("Category", "အမျိုးအစား"), selection: binding.category) {
+                    ForEach(Array(Set(store.categories + [row.category])).sorted(), id: \.self) { Text(store.categoryTitle($0)).tag($0) }
+                }
+            }
+            DatePicker(store.text("Date", "ရက်စွဲ"), selection: Binding(get: { parseDate(binding.wrappedValue.date) ?? Date() }, set: { date in
+                if let index = entries.firstIndex(where: { $0.id == row.id }) { setDate(Finance.date(date), at: index) }
+            }), in: ...Date(), displayedComponents: .date)
+        }
     }
 
     private var groupingOptions: some View {
@@ -299,7 +314,9 @@ struct DraftReviewView: View {
             Button { Task { await save() } } label: {
                 if saving { ProgressView() }
                 else { Text(existingReceipt.isEmpty ? addLabel : store.text("Save changes", "အပြောင်းအလဲများသိမ်းမည်")) }
-            }.buttonStyle(PeekButtonStyle()).disabled(saving || count == 0 || sum == nil || (mismatch && !acceptMismatch))
+            }.buttonStyle(PeekButtonStyle())
+                .accessibilityIdentifier(source == .voice ? "voice-save" : "receipt-save")
+                .disabled(saving || count == 0 || sum == nil || (mismatch && !acceptMismatch))
         }.padding(.horizontal, 20).padding(.vertical, 10)
         .frame(maxWidth: 620).frame(maxWidth: .infinity).background(PeekTheme.ground)
         .overlay(alignment: .top) { Divider() }
@@ -358,7 +375,7 @@ struct DraftReviewView: View {
         entries[index].amount = String(sourceAmount - transfer)
         if sourceAmount == transfer { entries[index].selected = false }
     }
-    private func persist() { guard loaded, !saved else { return }; store.saveDraft(ReviewState(signature: signature, entries: entries, receiptID: receiptID, combinedID: combinedID), owner: owner, key: source.rawValue + "-review") }
+    private func persist() { guard loaded, !saved else { return }; store.saveDraft(ReviewState(signature: signature, entries: entries, receiptID: receiptID, combinedID: combinedID, editedTranscript: source == .voice ? editedTranscript : nil), owner: owner, key: source.rawValue + "-review") }
     private func mergeByCategory() {
         var merged: [ReviewEntry] = []
         for row in entries {
@@ -375,11 +392,11 @@ struct DraftReviewView: View {
         saving = true; defer { saving = false }; error = nil
         do {
             guard store.session?.user.id == owner else { throw ValidationError.accountDeleted }
-            guard store.saveDraft(ReviewState(signature: signature, entries: entries, receiptID: receiptID, combinedID: combinedID), owner: owner, key: source.rawValue + "-review") else { throw APIError.invalidResponse }
+            guard store.saveDraft(ReviewState(signature: signature, entries: entries, receiptID: receiptID, combinedID: combinedID, editedTranscript: source == .voice ? editedTranscript : nil), owner: owner, key: source.rawValue + "-review") else { throw APIError.invalidResponse }
             let isReceipt = receipt?.kind == "receipt"
             var inputs: [TransactionInput] = try selected.map { row in
                 guard let amount = Finance.parseKyat(row.amount), row.date <= Finance.date() else { throw ValidationError.invalidAmount }
-                let input = TransactionInput(clientId: row.clientID ?? UUID().uuidString.lowercased(), type: row.type, amount: amount, category: row.type == .income ? "Income" : row.category, description: row.description.trimmingCharacters(in: .whitespacesAndNewlines), date: row.date, source: source, transcript: transcript, receiptId: isReceipt && row.type == .expense ? receiptID : nil, merchant: isReceipt && row.type == .expense ? receipt?.merchant : nil, items: row.type == .income || row.items.isEmpty ? nil : row.items)
+                let input = TransactionInput(clientId: row.clientID ?? UUID().uuidString.lowercased(), type: row.type, amount: amount, category: row.type == .income ? "Income" : row.category, description: row.description.trimmingCharacters(in: .whitespacesAndNewlines), date: row.date, source: source, transcript: source == .voice ? Finance.apiPrefix(editedTranscript, maxUTF16: 2000) : transcript, receiptId: isReceipt && row.type == .expense ? receiptID : nil, merchant: isReceipt && row.type == .expense ? receipt?.merchant : nil, items: row.type == .income || row.items.isEmpty ? nil : row.items)
                 try Finance.validate(input); return input
             }
             if combine, isReceipt, let sum {

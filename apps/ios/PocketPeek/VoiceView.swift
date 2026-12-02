@@ -58,6 +58,8 @@ private struct VoiceContent: View {
     @State private var levels = Array(repeating: Float(0), count: 52)
     @State private var microphoneAccess = AVAudioApplication.shared.recordPermission
     @State private var askingPermission = false
+    @State private var pendingRecording = false
+    @State private var active = false
     @State private var recordingProblem: String?
     private enum InputMode { case record, type }
     @State private var owner = ""
@@ -76,31 +78,39 @@ private struct VoiceContent: View {
 
     private var busy: Bool { parsing || voice.state == .transcribing }
     private var words: [String] { draft.transcripts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
+    private var hasDraft: Bool { !words.isEmpty || draft.result != nil }
     private var sameOwner: Bool { !owner.isEmpty && store.session?.user.id == owner }
 
+    private var hasModels: Bool {
+        #if DEBUG
+        if usingDemoRecording { return true }
+        #endif
+        return voice.modelsReady
+    }
+    #if DEBUG
+    private var usingDemoRecording: Bool {
+        store.isDemo && ProcessInfo.processInfo.arguments.contains("-voice-parity-fixture") && owner == "local-demo"
+    }
+    #endif
+    private var needsSetup: Bool { mode == .record && !hasModels }
+    private var hasParsedEntries: Bool {
+        draft.result?.intent == "add" && draft.result?.entries.isEmpty == false
+    }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(screenTitle).font(store.journalFont(.largeTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
-                if !busy, voice.state != .recording {
-                    Picker(store.text("Input method", "ထည့်သွင်းနည်း"), selection: $mode) {
-                        Text(store.text("Record", "အသံသွင်း")).tag(InputMode.record)
-                        Text(store.text("Text", "စာသား")).tag(InputMode.type)
-                    }.pickerStyle(.segmented)
-                }
-                if mode == .record {
-                    if voice.modelsReady { recorder } else { modelSetup }
-                } else {
-                    if draft.result != nil { results }
-                    else { wordsSection }
-                    interpretation
-                    if let error { NoticeView(message: error) }
-                }
+        Group {
+            if !loaded {
+                ProgressView()
+            } else if needsSetup {
+                voiceSetup
+            } else if mode == .type, hasParsedEntries, let result = draft.result {
+                DraftReviewView(entries: result.entries, source: .voice, owner: owner,
+                                transcript: Finance.apiPrefix(result.heard.isEmpty ? words.joined(separator: "\n") : result.heard, maxUTF16: 2000),
+                                onSaved: { dismiss() })
+            } else {
+                capture
             }
-            .frame(maxWidth: 580, alignment: .leading).padding(20).frame(maxWidth: .infinity)
         }
-        .background(PeekTheme.ground)
-        .safeAreaInset(edge: .bottom) { CaptureActionBar { if mode == .record { recordActions } else { textActions } } }
         .onChange(of: voice.elapsed) { _, _ in
             guard voice.state == .recording else { return }
             levels = Array(levels.dropFirst()) + [min(1, max(0, voice.level))]
@@ -109,7 +119,7 @@ private struct VoiceContent: View {
             if state != .recording { levels = Array(repeating: 0, count: 52) }
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(store.text("Voice entry", "အသံဖြင့်စာရင်းထည့်မည်"))
+        .navigationTitle(needsSetup ? store.text("AI setup", "AI ပြင်ဆင်မှု") : store.text("Voice entry", "အသံဖြင့်စာရင်းထည့်မည်"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isModal {
@@ -119,19 +129,34 @@ private struct VoiceContent: View {
                     }
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button(store.text("Discard draft", "မူကြမ်းဖျက်မည်"), role: .destructive) { showDiscard = true }
-                    if voice.modelsReady {
-                        Button(store.text("Remove voice models", "အသံမော်ဒယ်များ ဖယ်မည်"), role: .destructive) { showRemove = true }
-                            .disabled(busy || voice.state == .recording)
+            if loaded, !needsSetup {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button(store.text("Discard draft", "မူကြမ်းဖျက်မည်"), role: .destructive) { showDiscard = true }
+                        if voice.modelsReady {
+                            Button(store.text("Remove voice models", "အသံမော်ဒယ်များ ဖယ်မည်"), role: .destructive) { showRemove = true }
+                                .disabled(busy || voice.state == .recording)
+                        }
+                    } label: {
+                        Label(store.text("Voice options", "အသံဆိုင်ရာ ရွေးချယ်စရာများ"), systemImage: "ellipsis")
                     }
-                } label: {
-                    Label(store.text("Voice options", "အသံဆိုင်ရာ ရွေးချယ်စရာများ"), systemImage: "ellipsis")
                 }
             }
         }
-        .task { load() }
+        .onAppear {
+            active = true
+            if !loaded {
+                load()
+                pendingRecording = isModal && !hasDraft
+            }
+            startIfRequested()
+        }
+        .onChange(of: voice.modelsReady) { _, ready in
+            if ready {
+                if hasDraft, hasModels { mode = .type }
+                startIfRequested()
+            }
+        }
         .onChange(of: draft.transcripts) { _, value in
             if resultWords != value { draft.result = nil; answer = nil; resultWords = nil }
             persist()
@@ -142,10 +167,15 @@ private struct VoiceContent: View {
         .onChange(of: store.session?.user.id) { _, _ in work?.cancel(); voice.cancel(); dismiss() }
         .onChange(of: store.cloudVoice) { _, enabled in if !enabled { work?.cancel(); parsing = false } }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { microphoneAccess = AVAudioApplication.shared.recordPermission }
-            else { work?.cancel(); voice.cancel(); parsing = false }
+            if phase == .active {
+                microphoneAccess = AVAudioApplication.shared.recordPermission
+                startIfRequested()
+            } else if phase == .background {
+                pendingRecording = false
+                work?.cancel(); voice.cancel(); parsing = false
+            }
         }
-        .onDisappear { work?.cancel(); voice.cancel(); parsing = false }
+        .onDisappear { active = false; pendingRecording = false; work?.cancel(); voice.cancel(); parsing = false }
         .confirmationDialog(store.text("Download 1.1 GB using mobile data?", "မိုဘိုင်းဒေတာနဲ့ 1.1 GB ဒေါင်းလုဒ်လုပ်မလား"), isPresented: $showCellular, titleVisibility: .visible) {
             Button(store.text("Download with mobile data", "မိုဘိုင်းဒေတာဖြင့် ဒေါင်းလုဒ်မည်")) { voice.downloadModels(allowCellular: true) }
         }
@@ -168,6 +198,35 @@ private struct VoiceContent: View {
         }
     }
 
+    private var capture: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(screenTitle).font(store.journalFont(.largeTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
+                if mode == .record {
+                    recorder
+                } else {
+                    VoiceWaveformCard(levels: nil, height: 76)
+                    wordsSection
+                    if draft.result != nil { results }
+                    interpretation
+                    if let error { NoticeView(message: error) }
+                }
+            }.frame(maxWidth: 580, alignment: .leading).padding(20).frame(maxWidth: .infinity)
+        }
+        .background(PeekTheme.ground)
+        .safeAreaInset(edge: .bottom) {
+            CaptureActionBar {
+                if mode == .record {
+                    recordActions
+                    Button(store.text("Type instead", "စာသားရိုက်ထည့်မည်")) {
+                        pendingRecording = false
+                        work?.cancel(); voice.cancel(); makeLocalEntry()
+                    }.buttonStyle(CaptureSecondaryStyle()).disabled(voice.state == .transcribing)
+                } else { textActions }
+            }
+        }
+    }
+
     private var screenTitle: String {
         if mode == .type {
             if parsing { return store.text("Reading words", "စာသားဖတ်နေသည်") }
@@ -176,28 +235,37 @@ private struct VoiceContent: View {
             if draft.result?.intent == "other" { return store.text("Try different words", "စာသားပြောင်းကြည့်ပါ") }
             return draft.transcripts.count > 1 ? store.text("Check your words", "သင့်စာသားစစ်ပါ") : store.text("Your words", "သင့်စာသား")
         }
-        if voice.modelsReady { return recordingTitle }
-        if voice.verifyingModels { return store.text("Checking model files", "မော်ဒယ်ဖိုင်များ စစ်ဆေးနေသည်") }
-        if voice.transferredBytes != nil { return store.text("Downloading models", "မော်ဒယ်များ ဒေါင်းလုဒ်လုပ်နေသည်") }
-        if case .failed = voice.transfer { return store.text("Download interrupted", "ဒေါင်းလုဒ် ရပ်သွားသည်") }
-        return store.text("Set up Burmese voice", "မြန်မာအသံ ပြင်ဆင်မည်")
+        return recordingTitle
     }
 
-    @ViewBuilder private var modelSetup: some View {
-        Text(voice.transferredBytes == nil
-             ? store.text("Download once to record Burmese entries. Audio stays on this iPhone. You can type an entry anytime.", "မြန်မာလို အသံသွင်းဖို့ တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။ အသံက ဒီ iPhone မှာပဲ ရှိပါမယ်။ အချိန်မရွေး စာရိုက်ထည့်နိုင်ပါတယ်။")
-             : store.text("The download continues when you leave this screen.", "ဒီမျက်နှာပြင်မှ ထွက်လျှင်လည်း ဒေါင်းလုဒ် ဆက်လုပ်နေပါမယ်။"))
-            .foregroundStyle(PeekTheme.muted)
-        VoiceWaveformCard(levels: nil)
-        if let bytes = voice.transferredBytes {
-            VoicePackProgress(receivedBytes: bytes, verifying: voice.verifyingModels)
-        } else {
-            CaptureAmountRow(title: store.text("On-device models", "ဖုန်းထဲရှိ မော်ဒယ်များ"),
-                             detail: store.text("Burmese speech recognition", "မြန်မာအသံ ဖတ်ရှုခြင်း"),
-                             amount: store.text("1.1 GB", "၁.၁ GB"))
-            Divider()
+    private var voiceSetup: some View {
+        AISetupView(icon: "PocketMicrophone",
+                    title: store.text("Set up Burmese voice", "မြန်မာအသံ ပြင်ဆင်မည်"),
+                    summary: store.text("Download the speech models once to record Burmese entries. Audio stays on this iPhone.", "မြန်မာလို အသံသွင်းဖို့ အသံမော်ဒယ်တွေကို တစ်ကြိမ် ဒေါင်းလုဒ်လုပ်ပါ။ အသံက ဒီ iPhone မှာပဲ ရှိပါမယ်။")) {
+            if let bytes = voice.transferredBytes {
+                VoicePackProgress(receivedBytes: bytes, verifying: voice.verifyingModels)
+                Text(store.text("The download continues when you leave this screen.", "ဒီမျက်နှာပြင်မှ ထွက်လျှင်လည်း ဒေါင်းလုဒ် ဆက်လုပ်နေပါမယ်။"))
+                    .font(.subheadline).foregroundStyle(PeekTheme.muted)
+            } else {
+                CaptureAmountRow(title: store.text("On-device models", "ဖုန်းထဲရှိ မော်ဒယ်များ"),
+                                 detail: store.text("Burmese speech recognition", "မြန်မာအသံ ဖတ်ရှုခြင်း"),
+                                 amount: store.text("1.1 GB", "၁.၁ GB"))
+            }
+            if case .failed(let message) = voice.transfer { NoticeView(message: message) }
+        } actions: {
+            if voice.transferredBytes != nil {
+                Button(store.text("Cancel download", "ဒေါင်းလုဒ် ရပ်မည်")) { voice.cancelDownload() }.buttonStyle(CaptureSecondaryStyle())
+            } else {
+                Button(store.text("Download on Wi-Fi", "Wi-Fi ဖြင့် ဒေါင်းလုဒ်မည်")) { voice.downloadModels() }
+                    .buttonStyle(PeekButtonStyle()).disabled(!sameOwner)
+                Button(store.text("Use mobile data…", "မိုဘိုင်းဒေတာ သုံးမည်…")) { showCellular = true }
+                    .buttonStyle(CaptureSecondaryStyle()).disabled(!sameOwner)
+            }
+            Button(hasDraft ? store.text("Continue draft", "မူကြမ်းဆက်ရေးမည်") : store.text("Type instead", "စာသားရိုက်ထည့်မည်")) {
+                pendingRecording = false
+                if hasDraft { mode = .type } else { makeLocalEntry() }
+            }.frame(minHeight: 44)
         }
-        if case .failed(let message) = voice.transfer { NoticeView(message: message) }
     }
 
     @ViewBuilder private var recorder: some View {
@@ -217,35 +285,23 @@ private struct VoiceContent: View {
         }
         Text(microphoneAccess == .denied
              ? store.text("Allow microphone access in Settings to record, or switch to Text.", "အသံသွင်းရန် ဆက်တင်တွင် မိုက်ခရိုဖုန်းကို ခွင့်ပြုပါ။ စာသားကိုလည်း ရွေးနိုင်ပါတယ်။")
-             : store.text("Record up to 20 seconds. Both speech models run on your iPhone. Review the words before sending them to AI.", "စက္ကန့် ၂၀ အထိ အသံသွင်းနိုင်ပါတယ်။ အသံမော်ဒယ်နှစ်ခုလုံးက ဒီ iPhone မှာ အလုပ်လုပ်ပါတယ်။ AI ထံ မပို့ခင် စာသားကို ပြန်စစ်ပါ။"))
+             : store.text("Record up to 20 seconds. Both speech models run on your iPhone. You can edit the recognized words.", "စက္ကန့် ၂၀ အထိ အသံသွင်းနိုင်ပါတယ်။ အသံမော်ဒယ်နှစ်ခုလုံးက ဒီ iPhone မှာ အလုပ်လုပ်ပါတယ်။ အသံမှရသော စာသားကို ပြင်ဆင်နိုင်ပါတယ်။"))
             .font(.subheadline).foregroundStyle(PeekTheme.muted)
         if let recordingProblem { NoticeView(message: recordingProblem) }
         else if case .failed(let message) = voice.state { NoticeView(message: message) }
     }
 
     @ViewBuilder private var recordActions: some View {
-        if !voice.modelsReady {
-            if voice.transferredBytes != nil {
-                Button(store.text("Cancel download", "ဒေါင်းလုဒ် ရပ်မည်")) { voice.cancelDownload() }.buttonStyle(CaptureSecondaryStyle())
-            } else {
-                Button(store.text("Download on Wi-Fi", "Wi-Fi ဖြင့် ဒေါင်းလုဒ်မည်")) { voice.downloadModels() }
-                    .buttonStyle(PeekButtonStyle()).disabled(!sameOwner)
-                Button(store.text("Use mobile data…", "မိုဘိုင်းဒေတာ သုံးမည်…")) { showCellular = true }
-                    .buttonStyle(CaptureSecondaryStyle()).disabled(!sameOwner)
-            }
-        } else if voice.state == .transcribing {
+        if voice.state == .transcribing {
             Button(store.text("Cancel recognition", "အသံဖတ်ခြင်း ရပ်မည်")) { work?.cancel(); voice.cancel() }
                 .buttonStyle(CaptureSecondaryStyle())
         } else if microphoneAccess == .denied {
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 Link(store.text("Open iPhone Settings", "iPhone ဆက်တင် ဖွင့်မည်"), destination: url).buttonStyle(PeekButtonStyle())
             }
-        } else if microphoneAccess == .undetermined {
-            Button(store.text("Enable microphone", "မိုက် ခွင့်ပြုမည်"), action: requestMicrophone)
-                .buttonStyle(PeekButtonStyle()).disabled(!sameOwner || askingPermission)
         } else {
-            Button(voice.state == .recording ? store.text("Stop and recognize", "ရပ်ပြီး အသံစာသားဖတ်မည်") : store.text("Start recording", "အသံစသွင်းမည်"), action: recordAction)
-                .buttonStyle(PeekButtonStyle()).disabled(!sameOwner || busy)
+            Button(voice.state == .recording ? finishLabel : store.text("Start recording", "အသံစသွင်းမည်"), action: recordAction)
+                .buttonStyle(PeekButtonStyle()).disabled(!sameOwner || busy || askingPermission)
                 .accessibilityIdentifier(voice.state == .recording ? "voice-stop" : "voice-start")
         }
     }
@@ -254,33 +310,27 @@ private struct VoiceContent: View {
         if parsing {
             Button(store.text("Cancel interpretation", "စာသားဖတ်ခြင်းကို ရပ်မည်")) { work?.cancel(); parsing = false }
                 .buttonStyle(CaptureSecondaryStyle())
-        } else if let result = draft.result {
-            if result.intent == "add", !result.entries.isEmpty {
-                NavigationLink {
-                    DraftReviewView(entries: result.entries, source: .voice, owner: owner,
-                                    transcript: Finance.apiPrefix(result.heard.isEmpty ? words.joined(separator: "\n") : result.heard, maxUTF16: 2000))
-                        .onDisappear { reviewDidClose() }
-                } label: { Text(store.text("Check entries", "စာရင်းစစ်ဆေးမည်")) }
-                    .buttonStyle(PeekButtonStyle()).disabled(!sameOwner || busy)
-            }
-            Button(store.text("Edit words", "စာသားပြင်မည်")) { draft.result = nil; answer = nil; resultWords = nil; persist() }
-                .buttonStyle(CaptureSecondaryStyle())
-        } else if store.cloudVoice, !consented {
-            Button(store.text("Allow words to be sent", "စာသားပို့ရန် ခွင့်ပြုမည်")) {
+        } else if draft.result == nil, store.cloudVoice, !consented {
+            Button(store.text("Allow and interpret words", "ခွင့်ပြုပြီး စာသားဖတ်မည်")) {
                 guard sameOwner else { return }
                 store.setConsent("voice", owner: owner, allowed: true)
                 consented = true
-            }.buttonStyle(PeekButtonStyle()).disabled(!sameOwner)
-        } else if store.cloudVoice {
+                parse()
+            }.buttonStyle(PeekButtonStyle()).disabled(!sameOwner || words.isEmpty || words.contains { $0.utf16.count > 500 })
+        } else if draft.result == nil, store.cloudVoice {
             Button(store.text("Send words to AI", "စာသားကို AI ထံပို့မည်"), action: parse)
                 .buttonStyle(PeekButtonStyle())
                 .disabled(!sameOwner || busy || words.isEmpty || words.contains { $0.utf16.count > 500 })
                 .accessibilityIdentifier("voice-parse")
         }
         if !parsing && draft.result == nil || draft.result?.intent == "other" {
-            NavigationLink { TransactionEditor() } label: { Text(store.text("Add a manual entry", "ကိုယ်တိုင် စာရင်းထည့်မည်")) }
+            Button(store.text("Enter details myself", "အသေးစိတ် ကိုယ်တိုင်ထည့်မည်"), action: makeLocalEntry)
                 .buttonStyle(CaptureSecondaryStyle())
         }
+    }
+
+    private var finishLabel: String {
+        consented && store.cloudVoice ? store.text("Finish and send words to AI", "ရပ်ပြီး စာသားကို AI ထံပို့မည်") : store.text("Finish recording", "အသံသွင်းခြင်း ရပ်မည်")
     }
 
     private var recordingTitle: String {
@@ -291,6 +341,19 @@ private struct VoiceContent: View {
     }
 
     private func recordAction() {
+        #if DEBUG
+        if usingDemoRecording {
+            if voice.state == .recording {
+                voice.setDemoListening(false)
+                let heard = "Coffee 3000 kyat"
+                let entry = DraftEntry(type: .expense, amount: 3000, category: "Food", description: "Coffee", date: Finance.date())
+                acceptRecording([heard], result: VoiceResult(intent: "add", heard: heard, entries: [entry]))
+            } else {
+                voice.setDemoListening(true)
+            }
+            return
+        }
+        #endif
         if voice.state == .recording {
             work?.cancel()
             work = Task {
@@ -298,15 +361,14 @@ private struct VoiceContent: View {
                     let transcripts = try await voice.stopAndTranscribe()
                     try Task.checkCancellation()
                     guard sameOwner else { return }
-                    draft = VoiceDraft(transcripts: transcripts)
-                    mode = .type
-                    recordingProblem = nil
-                    persist()
+                    acceptRecording(transcripts)
                 } catch is CancellationError { }
                 catch { if sameOwner && !Task.isCancelled { recordingProblem = error.localizedDescription } }
             }
-        } else if microphoneAccess == .undetermined { requestMicrophone() }
-        else {
+        } else if microphoneAccess == .undetermined {
+            pendingRecording = true
+            requestMicrophone()
+        } else {
             recordingProblem = nil
             work?.cancel()
             work = Task {
@@ -315,6 +377,29 @@ private struct VoiceContent: View {
                 catch { if sameOwner && !Task.isCancelled { recordingProblem = error.localizedDescription } }
             }
         }
+    }
+
+    private func acceptRecording(_ transcripts: [String], result: VoiceResult? = nil) {
+        guard sameOwner else { return }
+        draft = VoiceDraft(transcripts: transcripts, result: result)
+        resultWords = result == nil ? nil : transcripts
+        mode = .type
+        recordingProblem = nil
+        persist()
+        guard result == nil, !words.isEmpty else { return }
+        if !store.cloudVoice { makeLocalEntry() }
+        else if consented, !store.isDemo { parse() }
+    }
+
+    private func makeLocalEntry() {
+        guard sameOwner else { return }
+        let heard = words.first ?? ""
+        let entry = DraftEntry(type: .expense, amount: 0, category: "Other",
+                               description: Finance.apiPrefix(heard, maxUTF16: 120), date: Finance.date())
+        draft.result = VoiceResult(intent: "add", heard: heard, entries: [entry])
+        resultWords = draft.transcripts
+        mode = .type
+        persist()
     }
 
     @ViewBuilder private var interpretation: some View {
@@ -344,28 +429,29 @@ private struct VoiceContent: View {
     }
 
     @ViewBuilder private var results: some View {
-        if let result = draft.result {
-            if !result.heard.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(store.text("Your words", "သင့်စာသား")).font(.subheadline).foregroundStyle(PeekTheme.muted)
-                    Text(result.heard).font(store.journalFont(.title3, weight: .semibold)).textSelection(.enabled)
-                }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(PeekTheme.wash, in: RoundedRectangle(cornerRadius: 17))
-            }
-            if result.intent == "add" {
-                ForEach(Array(result.entries.enumerated()), id: \.offset) { _, entry in
-                    HStack {
-                        PeekCategoryBadge(category: entry.category)
-                        CaptureAmountRow(title: entry.description, detail: store.categoryTitle(entry.category),
-                                         amount: Finance.roundedKyat(entry.amount).map(store.money) ?? "")
-                    }
-                    Divider()
-                }
-            } else if result.intent == "other" {
-                NoticeView(message: store.text("No entry or spending question was found. Change the words or add an entry manually.", "စာရင်း သို့မဟုတ် အသုံးစရိတ်မေးခွန်း မတွေ့ပါ။ စာသားပြင်ပါ သို့မဟုတ် ကိုယ်တိုင်ထည့်ပါ။"))
-            }
+        if draft.result?.intent == "other" {
+            NoticeView(message: store.text("No entry or spending question was found. Change the words or add an entry manually.", "စာရင်း သို့မဟုတ် အသုံးစရိတ်မေးခွန်း မတွေ့ပါ။ စာသားပြောင်းပါ သို့မဟုတ် ကိုယ်တိုင်ထည့်ပါ။"))
         }
         if let answer { answerSection(answer) }
+    }
+
+    private func startIfRequested() {
+        guard active, pendingRecording, scenePhase == .active, sameOwner,
+              mode == .record, hasModels, voice.state != .recording, !askingPermission else { return }
+        #if DEBUG
+        if usingDemoRecording {
+            pendingRecording = false
+            voice.setDemoListening(true)
+            return
+        }
+        #endif
+        switch microphoneAccess {
+        case .undetermined: requestMicrophone()
+        case .granted:
+            pendingRecording = false
+            recordAction()
+        default: pendingRecording = false
+        }
     }
 
     private func requestMicrophone() {
@@ -377,12 +463,15 @@ private struct VoiceContent: View {
                 guard sameOwner, owner == requestingOwner else { return }
                 askingPermission = false
                 microphoneAccess = allowed ? .granted : .denied
+                if !allowed { pendingRecording = false }
+                startIfRequested()
             }
         }
     }
 
     private var wordsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
+            Text(store.text("Your words", "သင့်စာသား")).font(.headline)
             ForEach(draft.transcripts.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 8) {
                     if draft.transcripts.count > 1 {
@@ -396,6 +485,7 @@ private struct VoiceContent: View {
                         .background(PeekTheme.surface, in: RoundedRectangle(cornerRadius: 14))
                         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(PeekTheme.line) }
                         .accessibilityLabel(store.text("Words to interpret", "အဓိပ္ပာယ်ဖတ်မည့် စာသား"))
+                        .accessibilityIdentifier("voice-heard")
                         .disabled(parsing || voice.state == .recording || voice.state == .transcribing)
                     if draft.transcripts[index].utf16.count > 500 {
                         Text(store.text("Shorten this reading before sending it.", "မပို့မီ ဒီစာသားကို အနည်းငယ်တိုပေးပါ။")).font(.caption).foregroundStyle(.red)
@@ -409,8 +499,8 @@ private struct VoiceContent: View {
     private var consentSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(store.text("Before sending words", "စာသားမပို့ခင်"), systemImage: "lock.shield").font(.headline)
-            Text(store.text("When available, recognized words, spending details and category names go to Pocket Peek and OpenAI or Anthropic to make draft entries or understand a spending question. Audio stays on your phone. Providers may retain inputs and outputs for safety or legal reasons, normally up to 30 days with exceptions.",
-                            "အသံမှရသော စာသား၊ အသုံးစရိတ်အသေးစိတ်နဲ့ အမျိုးအစားအမည်တွေကို Pocket Peek နဲ့ OpenAI သို့မဟုတ် Anthropic ထံပို့ပြီး မူကြမ်းစာရင်းနဲ့ မေးခွန်းအဓိပ္ပာယ်ကို ဖတ်ပါတယ်။ အသံက သင့်ဖုန်းမှာပဲ ရှိပါတယ်။ လုံခြုံရေး သို့မဟုတ် ဥပဒေအကြောင်းကြောင့် ပံ့ပိုးသူတွေက စာသားတွေကို ပုံမှန်အားဖြင့် ရက် ၃၀ အထိ ထိန်းသိမ်းနိုင်ပြီး ခြွင်းချက်များ ရှိနိုင်ပါတယ်။"))
+            Text(store.text("When available, recognized words, spending details and category names go to Pocket Peek and OpenAI or Anthropic to make draft entries or understand a spending question. Audio stays on your phone. After you finish a recording, its words will be sent automatically. Providers may retain inputs and outputs for safety or legal reasons, normally up to 30 days with exceptions.",
+                            "အသံမှရသော စာသား၊ အသုံးစရိတ်အသေးစိတ်နဲ့ အမျိုးအစားအမည်တွေကို Pocket Peek နဲ့ OpenAI သို့မဟုတ် Anthropic ထံပို့ပြီး မူကြမ်းစာရင်းနဲ့ မေးခွန်းအဓိပ္ပာယ်ကို ဖတ်ပါတယ်။ အသံက သင့်ဖုန်းမှာပဲ ရှိပါတယ်။ အသံသွင်းပြီးလျှင် စာသားကို အလိုအလျောက် ပို့ပါမယ်။ လုံခြုံရေး သို့မဟုတ် ဥပဒေအကြောင်းကြောင့် ပံ့ပိုးသူတွေက စာသားတွေကို ပုံမှန်အားဖြင့် ရက် ၃၀ အထိ ထိန်းသိမ်းနိုင်ပြီး ခြွင်းချက်များ ရှိနိုင်ပါတယ်။"))
                 .font(.subheadline)
         }
         .padding(16).background(PeekTheme.wash, in: RoundedRectangle(cornerRadius: 16))
@@ -451,7 +541,7 @@ private struct VoiceContent: View {
         owner = id; loaded = true
         draft = store.loadDraft(VoiceDraft.self, owner: id, key: "voice") ?? VoiceDraft()
         if draft.transcripts.isEmpty { draft.transcripts = [""] }
-        if !words.isEmpty { mode = .type }
+        if hasDraft, hasModels { mode = .type }
         resultWords = draft.result == nil ? nil : draft.transcripts
         consented = store.consent("voice", owner: id)
         if let question = draft.result?.question { answer = makeAnswer(question, stale: true) }
@@ -463,11 +553,6 @@ private struct VoiceContent: View {
         } else {
             store.saveDraft(draft, owner: owner, key: "voice")
         }
-    }
-    private func reviewDidClose() {
-        guard sameOwner, store.loadDraft(VoiceDraft.self, owner: owner, key: "voice") == nil else { return }
-        // The review clears this draft only after saving. Do not offer the same entries to save twice.
-        draft = VoiceDraft(); resultWords = nil; answer = nil
     }
     private func parse() {
         guard !store.isDemo else { error = store.text("Sign in to interpret words with AI. Demo mode makes no server calls.", "AI နဲ့ စကားလုံးဖတ်ရန် သင့်အကောင့်နဲ့ ဝင်ပါ။ ဒီမိုက ဆာဗာကို မခေါ်ပါ။"); return }
@@ -547,8 +632,9 @@ private struct LocalVoiceAnswer {
 }
 
 
-private struct VoiceWaveformCard: View {
+struct VoiceWaveformCard: View {
     let levels: [Float]?
+    var height: CGFloat = 146
     var body: some View {
         Canvas { context, size in
             let count = levels?.count ?? 42
@@ -562,7 +648,7 @@ private struct VoiceWaveformCard: View {
                                   width: max(2, pitch * 0.54), height: height)
                 context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(Color(hex: 0x82BCA3)))
             }
-        }.padding(.horizontal, 28).padding(.vertical, 22).frame(height: 146)
+        }.padding(.horizontal, 28).padding(.vertical, 22).frame(height: height)
             .background(PeekTheme.forest, in: RoundedRectangle(cornerRadius: 20)).accessibilityHidden(true)
     }
 }

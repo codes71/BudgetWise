@@ -27,16 +27,15 @@ struct ScanView: View {
     @State private var requestID = UUID()
     var body: some View {
         Group {
-            if consent {
+            if owner.isEmpty {
+                ProgressView()
+            } else if consent {
                 acceptedScan
             } else {
-                ScanConsentView {
-                    store.setConsent("scan", owner: owner, allowed: true)
-                    consent = true
-                }.disabled(owner.isEmpty)
+                receiptSetup
             }
         }
-        .navigationTitle(store.text("Scan receipt", "ပြေစာဖတ်မည်"))
+        .navigationTitle(consent ? store.text("Scan receipt", "ပြေစာဖတ်မည်") : store.text("AI setup", "AI ပြင်ဆင်မှု"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -77,6 +76,26 @@ struct ScanView: View {
         }
         .onDisappear { cancelRequest() }
     }
+    private var receiptSetup: some View {
+        AISetupView(icon: "PocketReceipt",
+                    title: store.text("Set up receipt scanning", "ပြေစာဖတ်ရန် ပြင်ဆင်မည်"),
+                    summary: store.text("Scan a receipt or KPay screenshot, then review the entries before saving.", "ပြေစာ သို့မဟုတ် KPay ပုံကို ဖတ်ပြီး မသိမ်းမီ စာရင်းမူကြမ်းများကို စစ်ဆေးပါ။")) {
+            SetupDetail(icon: "photo", title: store.text("What gets shared", "ပေးပို့မည့် အချက်အလက်"),
+                        detail: store.text("When you take or choose a photo, Pocket Peek sends it, payment details and category names to OpenAI or Anthropic to make draft entries.", "ဓာတ်ပုံရိုက်သည့်အခါ သို့မဟုတ် ရွေးချယ်သည့်အခါ Pocket Peek က ထိုပုံ၊ ငွေပေးချေမှုအသေးစိတ်နဲ့ အမျိုးအစားအမည်တွေကို OpenAI သို့မဟုတ် Anthropic ဆီပို့ပြီး စာရင်းမူကြမ်းဖန်တီးပါမယ်။"))
+            SetupDetail(icon: "hand.raised", title: store.text("Data retention", "အချက်အလက် သိမ်းဆည်းမှု"),
+                        detail: store.text("Providers may keep inputs and outputs for safety or legal reasons, normally up to 30 days with exceptions.", "လုံခြုံရေး သို့မဟုတ် ဥပဒေအရ ဝန်ဆောင်မှုပေးသူများက ပေးပို့ထားတဲ့ အချက်အလက်နဲ့ ရလဒ်များကို ပုံမှန် ရက် ၃၀ အထိ သို့မဟုတ် ခြွင်းချက်အရ ပိုကြာစွာ သိမ်းဆည်းနိုင်ပါတယ်။"))
+        } actions: {
+            Button(store.text("Allow receipt scanning", "ပြေစာဖတ်ရန် ခွင့်ပြုမည်")) {
+                guard store.session?.user.id == owner else { return }
+                store.setConsent("scan", owner: owner, allowed: true)
+                consent = true
+            }.buttonStyle(PeekButtonStyle()).accessibilityIdentifier("scan-allow")
+            NavigationLink { TransactionEditor() } label: {
+                Text(store.text("Enter it myself", "ကိုယ်တိုင်ထည့်မည်")).frame(maxWidth: .infinity, minHeight: 44)
+            }.accessibilityHint(store.text("Enter an entry without sending a photo.", "ဓာတ်ပုံမပို့ဘဲ ကိုယ်တိုင်စာရင်းထည့်နိုင်ပါတယ်။"))
+        }
+    }
+
     private var showingCamera: Bool { (image == nil || retaking) && !scanning && !preparing }
     private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
     private var photoPicker: some View {
@@ -240,51 +259,38 @@ struct ScanView: View {
         }
     }
 }
-private struct ScanIntro: View {
+struct AISetupView<Details: View, Actions: View>: View {
     @EnvironmentObject private var store: AppStore
+    let icon: String
+    let title: String
+    let summary: String
+    @ViewBuilder let details: Details
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Image(icon).resizable().scaledToFit().padding(12).frame(width: 56, height: 56)
+                        .background(PeekTheme.sage, in: RoundedRectangle(cornerRadius: 16)).accessibilityHidden(true)
+                    Text(title).font(store.journalFont(.largeTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
+                    Text(summary).foregroundStyle(PeekTheme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                details
+            }
+            .padding(20).frame(maxWidth: 580, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { CaptureActionBar { actions } }
+        .background(PeekTheme.ground)
+    }
+}
+
+private struct SetupDetail: View {
+    let icon: String
     let title: String
     let detail: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(store.journalFont(.largeTitle, weight: .bold)).accessibilityAddTraits(.isHeader)
-            Text(detail).font(.subheadline).foregroundStyle(PeekTheme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct ScanConsentView: View {
-    @EnvironmentObject private var store: AppStore
-    let agree: () -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                ScanIntro(title: store.text("Scan a receipt", "ပြေစာဖတ်မည်"),
-                          detail: store.text("Turn a receipt or KPay screenshot into entries you can review.", "ပြေစာ သို့မဟုတ် KPay ပုံမှ စာရင်းမူကြမ်းများ ဖတ်ပြီး စစ်ဆေးနိုင်ပါတယ်။"))
-                consentDetail(icon: "photo", title: store.text("Photo processing", "ဓာတ်ပုံဖတ်ခြင်း"),
-                              detail: store.text("Your photo, payment details and category names go to Pocket Peek and OpenAI or Anthropic to create draft entries.", "သင့်ဓာတ်ပုံ၊ ငွေပေးချေမှုအသေးစိတ်နဲ့ အမျိုးအစားအမည်တွေကို Pocket Peek နဲ့ OpenAI သို့မဟုတ် Anthropic ဆီပို့ပြီး စာရင်းမူကြမ်းဖန်တီးပါမည်။"))
-                Divider()
-                consentDetail(icon: "hand.raised", title: store.text("Data retention", "အချက်အလက် သိမ်းဆည်းမှု"),
-                              detail: store.text("Providers may keep inputs and outputs for safety or legal reasons, normally up to 30 days with exceptions. Manual entry doesn’t send a photo to these services.", "လုံခြုံရေး သို့မဟုတ် ဥပဒေအရ ဝန်ဆောင်မှုပေးသူများက ပေးပို့ထားတဲ့အချက်အလက်နဲ့ ရလဒ်များကို ပုံမှန် ရက် ၃၀ အထိ သို့မဟုတ် ခြွင်းချက်အရ ပိုကြာစွာ သိမ်းဆည်းနိုင်ပါတယ်။ ကိုယ်တိုင်ထည့်လျှင် ဓာတ်ပုံမပို့ပါ။"))
-            }
-            .padding(20).frame(maxWidth: 580).frame(maxWidth: .infinity)
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 4) {
-                Button(store.text("Agree and continue", "သဘောတူပြီး ဆက်လုပ်မည်"), action: agree).buttonStyle(PeekButtonStyle())
-                NavigationLink { TransactionEditor() } label: {
-                    Text(store.text("Enter it myself", "ကိုယ်တိုင်ထည့်မည်")).font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }.accessibilityHint(store.text("Enter an entry without sending a photo.", "ဓာတ်ပုံမပို့ဘဲ ကိုယ်တိုင်စာရင်းထည့်နိုင်ပါတယ်။"))
-            }.padding(.horizontal, 20).padding(.top, 10).frame(maxWidth: 620).frame(maxWidth: .infinity).background(.bar)
-        }
-        .background(PeekTheme.ground)
-    }
-
-    private func consentDetail(icon: String, title: String, detail: String) -> some View {
         HStack(alignment: .top, spacing: 15) {
             Image(systemName: icon).font(.title3.weight(.medium)).foregroundStyle(PeekTheme.accent)
                 .frame(width: 42, height: 42).background(PeekTheme.wash, in: Circle()).accessibilityHidden(true)

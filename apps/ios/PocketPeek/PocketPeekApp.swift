@@ -134,7 +134,7 @@ private struct AppRoot: View {
     private func navigation(wide: Bool) -> some View {
         VStack(spacing: 0) {
             if !wide { Divider() }
-            HStack(spacing: 8) {
+            HStack(spacing: wide ? 8 : 6) {
                 if wide {
                     BrandMark(size: 28)
                     Text("Pocket Peek").font(store.journalFont(.headline, weight: .bold))
@@ -161,7 +161,8 @@ private struct AppRoot: View {
                                 .font(store.journalFont(.subheadline, weight: .bold))
                         }
                     }
-                    .padding(.horizontal, 12).frame(minHeight: 46)
+                    .padding(.horizontal, 12)
+                    .frame(minWidth: !wide && !typeSize.isAccessibilitySize ? 137 : nil, minHeight: 46)
                     .background(PeekTheme.sage, in: RoundedRectangle(cornerRadius: 16))
                 }
                 .foregroundStyle(PeekTheme.forest)
@@ -169,7 +170,10 @@ private struct AppRoot: View {
                 .accessibilityShowsLargeContentViewer { Label(store.text("New entry", "စာရင်းထည့်"), systemImage: "plus") }
                 .accessibilityIdentifier("new-entry")
             }
-            .buttonStyle(.plain).padding(.horizontal, 16).padding(.vertical, 7)
+            .buttonStyle(.plain)
+            .padding(.horizontal, wide ? 16 : 18)
+            .padding(.top, wide ? 7 : 9)
+            .padding(.bottom, 7)
             if wide { Divider() }
         }
         .background(PeekTheme.ground)
@@ -251,25 +255,27 @@ private struct AddEntryFlow: View {
 
     private var choices: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
                     Text(store.text("Add an entry", "စာရင်းထည့်မည်"))
-                        .font(store.journalFont(.largeTitle))
+                        .font(store.ledgerFont(size: 25, weight: .bold, relativeTo: .title))
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(width: 44, height: 44)
-                            .background(PeekTheme.surface, in: Circle())
+                            .font(.system(size: 17, weight: .semibold))
+                            .frame(width: 34, height: 34)
+                            .background(PeekTheme.raised, in: Circle())
+                            .frame(width: 46, height: 46, alignment: .trailing)
+                            .contentShape(Rectangle())
                     }
                     .foregroundStyle(PeekTheme.ink)
                     .accessibilityLabel(store.text("Cancel", "မလုပ်တော့ပါ"))
                 }
                 Button { method = .scan } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 7) {
-                            Image("PocketReceipt").resizable().scaledToFit().frame(width: 24, height: 24)
+                    HStack(spacing: 7) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Image("PocketReceipt").resizable().scaledToFit().frame(width: 25, height: 25)
                             Text(store.text("Scan a receipt", "ပြေစာဖတ်မည်"))
                                 .font(store.journalFont(.title2, weight: .bold))
                             Text(store.text("Receipt or KPay screenshot", "ပြေစာ သို့မဟုတ် KPay ပုံ"))
@@ -277,35 +283,45 @@ private struct AddEntryFlow: View {
                         }
                         Spacer()
                         if !typeSize.isAccessibilitySize {
-                            Image("ReceiptIllustration").resizable().scaledToFit().frame(width: 80, height: 100)
+                            Image("ReceiptIllustration").resizable().scaledToFit().frame(width: 90, height: 106)
                                 .accessibilityHidden(true)
                         }
                     }
-                    .foregroundStyle(PeekTheme.forest).padding(18)
-                    .frame(maxWidth: .infinity, minHeight: 133, alignment: .leading)
+                    .foregroundStyle(PeekTheme.forest).padding(17)
+                    .frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
                     .background(PeekTheme.sage, in: RoundedRectangle(cornerRadius: 19))
                 }.accessibilityIdentifier("add-scan")
                 Button { method = .voice } label: {
-                    HStack(spacing: 14) {
-                        Image("PocketMicrophone").resizable().scaledToFit().frame(width: 24, height: 24)
+                    let row = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                        : AnyLayout(HStackLayout(spacing: 10))
+                    row {
+                        Image("PocketMicrophone").resizable().scaledToFit().frame(width: 21, height: 21)
+                            .frame(width: typeSize.isAccessibilitySize ? 21 : 38, height: typeSize.isAccessibilitySize ? 21 : 38)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(store.text("Say it", "အသံဖြင့်ထည့်မည်")).font(store.journalFont(.headline, weight: .bold))
                             Text(store.text("Speak in Burmese", "မြန်မာလိုပြောမည်")).font(store.journalFont(.subheadline))
                         }
-                        Spacer()
-                        Image(systemName: "chevron.right").accessibilityHidden(true)
-                    }.padding(16).frame(maxWidth: .infinity, minHeight: 75)
-                    .foregroundStyle(PeekTheme.ink).background(PeekTheme.raised, in: RoundedRectangle(cornerRadius: 18))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: "chevron.right").accessibilityHidden(true)
+                        }
+                    }
+                    .padding(18)
+                    .frame(maxWidth: .infinity, minHeight: 97)
+                    .foregroundStyle(PeekTheme.ink)
+                    .background(PeekTheme.raised, in: RoundedRectangle(cornerRadius: 19))
                 }.accessibilityIdentifier("add-voice")
                 let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 layout {
-                    choice(.typed, store.text("Type it", "ရိုက်ထည့်မည်"), "keyboard")
-                    choice(.income, store.text("Add income", "ဝင်ငွေထည့်မည်"), "arrow.down.left")
+                    choice(.typed, store.text("Type it", "ရိုက်ထည့်မည်"))
+                    choice(.income, store.text("Add income", "ဝင်ငွေထည့်မည်"))
                 }
             }
             .buttonStyle(.plain)
             .multilineTextAlignment(.leading)
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 20)
             .padding(.top, 26)
             .padding(.bottom, 18)
             .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { height in
@@ -318,9 +334,9 @@ private struct AddEntryFlow: View {
         .toolbar(.hidden, for: .navigationBar)
     }
 
-    private func choice(_ method: Method, _ title: String, _ symbol: String) -> some View {
+    private func choice(_ method: Method, _ title: String) -> some View {
         Button { self.method = method } label: {
-            Label(title, systemImage: symbol).font(store.journalFont(.subheadline, weight: .semibold))
+            Text(title).font(store.journalFont(.callout, weight: .bold))
                 .frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(PeekTheme.accent)
                 .background(PeekTheme.surface, in: RoundedRectangle(cornerRadius: 15))
                 .overlay { RoundedRectangle(cornerRadius: 15).strokeBorder(PeekTheme.line) }
