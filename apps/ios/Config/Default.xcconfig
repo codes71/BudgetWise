@@ -1,0 +1,2 @@
+// Private signing/API overrides are optional and never change the generated project.
+#include? "Local.xcconfig"

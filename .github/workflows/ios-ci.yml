@@ -1,0 +1,55 @@
+name: iOS CI
+
+on:
+  pull_request:
+    paths:
+      - "apps/ios/**"
+      - ".github/workflows/ios-ci.yml"
+  push:
+    branches: [master]
+    paths:
+      - "apps/ios/**"
+      - ".github/workflows/ios-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/ios
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Install the pinned project generator
+        run: gem install xcodeproj --version 1.28.1 --no-document
+      - name: Check generated project
+        run: |
+          ruby scripts/generate-project.rb
+          git diff --exit-code -- PocketPeek.xcodeproj
+      - name: Test the shared core
+        run: swift test
+      - name: Test native voice decoding
+        run: sh PocketPeek/Voice/tests/run-decoding-tests.sh
+      - name: Test model download progress and integrity
+        run: python3 PocketPeek/Voice/tests/run-download-tests.py
+      - name: Build for iPhone Simulator without signing
+        run: >-
+          xcodebuild
+          -project PocketPeek.xcodeproj
+          -scheme PocketPeek
+          -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath DerivedData
+          CODE_SIGNING_ALLOWED=NO
+          build
