@@ -14,13 +14,31 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "2A8AC761A5CD955410E943CFD51EE2EA"
+               BlueprintIdentifier = "70B2D50501B4E4A5E449772AE81E6C52"
                BuildableName = "PocketPeek.app"
                BlueprintName = "PocketPeek"
                ReferencedContainer = "container:PocketPeek.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
+      <PreActions>
+         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "Prepare Microsoft ONNX Runtime"
+               scriptText = "/usr/bin/python3 &quot;$SRCROOT/scripts/prepare-onnxruntime.py&quot;">
+               <EnvironmentBuildable>
+                  <BuildableReference
+                     BuildableIdentifier = "primary"
+                     BlueprintIdentifier = "70B2D50501B4E4A5E449772AE81E6C52"
+                     BuildableName = "PocketPeek.app"
+                     BlueprintName = "PocketPeek"
+                     ReferencedContainer = "container:PocketPeek.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
    </BuildAction>
    <TestAction
       buildConfiguration = "Debug"
@@ -30,7 +48,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "2A8AC761A5CD955410E943CFD51EE2EA"
+            BlueprintIdentifier = "70B2D50501B4E4A5E449772AE81E6C52"
             BuildableName = "PocketPeek.app"
             BlueprintName = "PocketPeek"
             ReferencedContainer = "container:PocketPeek.xcodeproj">
@@ -53,7 +71,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "2A8AC761A5CD955410E943CFD51EE2EA"
+            BlueprintIdentifier = "70B2D50501B4E4A5E449772AE81E6C52"
             BuildableName = "PocketPeek.app"
             BlueprintName = "PocketPeek"
             ReferencedContainer = "container:PocketPeek.xcodeproj">
@@ -70,7 +88,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "2A8AC761A5CD955410E943CFD51EE2EA"
+            BlueprintIdentifier = "70B2D50501B4E4A5E449772AE81E6C52"
             BuildableName = "PocketPeek.app"
             BlueprintName = "PocketPeek"
             ReferencedContainer = "container:PocketPeek.xcodeproj">

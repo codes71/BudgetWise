@@ -12,8 +12,7 @@ saved download request. Each finished file must match its expected size and SHA-
 the pack ready. Retries reuse verified files and can resume an interrupted file when iOS supplies resume data for the same network policy. The pack is excluded from backups.
 Model files remain shared across accounts because they contain no account data.
 
-Link the official Microsoft Swift package at exactly 1.24.2, product `onnxruntime`:
-https://github.com/microsoft/onnxruntime-swift-package-manager
+The app links the prebuilt native Apple XCFramework from Microsoft’s `Microsoft.ML.OnnxRuntime` NuGet package at exactly 1.24.2. The shared Xcode scheme prepares the framework automatically. CI runs `python3 scripts/prepare-onnxruntime.py` before building to check the download and pinned checksum.
 
 The app target needs C++17, Objective-C ARC and the bridging header:
 `PocketPeek/Voice/PocketPeekVoice-Bridging-Header.h`.
@@ -25,7 +24,7 @@ the operation. The process needs at least 1.85 GB of available memory before inf
 
 ## Verification boundary
 
-The official iOS Swift package's current stable tag is 1.24.2. Android's recorded inference fixtures were
+The iOS app uses Microsoft's native ONNX Runtime 1.24.2. Android's recorded inference fixtures were
 produced by ONNX Runtime 1.31.1. Greedy CTC decoding and PCM normalization can be checked against the
 shared fixtures, but matching full model transcripts, latency and peak memory require a real iPhone run.
 Neither Apple Speech nor cloud audio transcription is used as a substitute.
@@ -61,6 +60,6 @@ must be included in the app's acknowledgements resources.
 
 Primary API references:
 
-- https://github.com/microsoft/onnxruntime-swift-package-manager/blob/1.24.2/Package.swift
+- https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.24.2
 - https://onnxruntime.ai/docs/api/c/struct_ort_api.html
 - https://developer.apple.com/documentation/avfaudio/avaudioconverter

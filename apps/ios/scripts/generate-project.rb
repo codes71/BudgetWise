@@ -66,25 +66,29 @@ target.build_configurations.each { |configuration| configuration.base_configurat
 core = project.new(Xcodeproj::Project::Object::XCLocalSwiftPackageReference)
 core.relative_path = '.'
 project.root_object.package_references << core
-ort = project.new(Xcodeproj::Project::Object::XCRemoteSwiftPackageReference)
-ort.repositoryURL = 'https://github.com/microsoft/onnxruntime-swift-package-manager'
-ort.requirement = { 'kind' => 'exactVersion', 'version' => ORT_VERSION }
-project.root_object.package_references << ort
-[[core, 'PocketPeekCore'], [ort, 'onnxruntime']].each do |package, name|
-  dependency = project.new(Xcodeproj::Project::Object::XCSwiftPackageProductDependency)
-  dependency.package = package
-  dependency.product_name = name
-  target.package_product_dependencies << dependency
-  framework = project.new(Xcodeproj::Project::Object::PBXBuildFile)
-  framework.product_ref = dependency
-  target.frameworks_build_phase.files << framework
-end
+dependency = project.new(Xcodeproj::Project::Object::XCSwiftPackageProductDependency)
+dependency.package = core
+dependency.product_name = 'PocketPeekCore'
+target.package_product_dependencies << dependency
+framework = project.new(Xcodeproj::Project::Object::PBXBuildFile)
+framework.product_ref = dependency
+target.frameworks_build_phase.files << framework
+
+ort = project.frameworks_group.new_file(".native-dependencies/#{ORT_VERSION}/onnxruntime.xcframework", :project)
+target.frameworks_build_phase.add_file_reference(ort, true)
 
 project.predictabilize_uuids
 project.save
 scheme = Xcodeproj::XCScheme.new
 scheme.add_build_target(target)
 scheme.set_launch_target(target)
+prepare = Xcodeproj::XCScheme::ExecutionAction.new(nil, :shell_script)
+content = Xcodeproj::XCScheme::ShellScriptActionContent.new
+content.title = 'Prepare Microsoft ONNX Runtime'
+content.script_text = '/usr/bin/python3 "$SRCROOT/scripts/prepare-onnxruntime.py"'
+content.buildable_reference = Xcodeproj::XCScheme::BuildableReference.new(target)
+prepare.action_content = content
+scheme.build_action.add_pre_action(prepare)
 scheme.launch_action.build_configuration = 'Debug'
 scheme.profile_action.build_configuration = 'Release'
 scheme.archive_action.build_configuration = 'Release'

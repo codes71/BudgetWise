@@ -1,8 +1,6 @@
-ONNX Runtime 1.24.2 for iOS, distributed through Microsoft's Swift Package Manager package
-Copyright (c) Microsoft Corporation. MIT License (LICENSE).
-https://github.com/microsoft/onnxruntime
-https://github.com/microsoft/onnxruntime-swift-package-manager/tree/1.24.2
+ONNX Runtime 1.24.2 for iOS, distributed in Microsoft's Microsoft.ML.OnnxRuntime NuGet package.
+Copyright (c) Microsoft Corporation. MIT License.
+https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.24.2
 
-onnxruntime-LICENSE.txt and onnxruntime-ThirdPartyNotices.txt are the license and third-party notice
-files from Microsoft's v1.24.2 tag, unmodified. This attribution note was written for Pocket Peek.
-The app links the official onnxruntime Swift package product. No endorsement by Microsoft is implied.
+The package includes LICENSE and ThirdPartyNotices.txt, distributed here as
+onnxruntime-LICENSE.txt and onnxruntime-ThirdPartyNotices.txt.

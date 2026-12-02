@@ -37,6 +37,8 @@ jobs:
         run: |
           ruby scripts/generate-project.rb
           git diff --exit-code -- PocketPeek.xcodeproj
+      - name: Prepare the verified ONNX Runtime framework
+        run: python3 scripts/prepare-onnxruntime.py
       - name: Test the shared core
         run: swift test
       - name: Test native voice decoding

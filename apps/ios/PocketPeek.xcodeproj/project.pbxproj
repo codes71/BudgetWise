@@ -7,43 +7,43 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		04C0AE27A65BBD0C7FFC1CDDA1468554 /* DraftReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50CE27365BB35CFBCED8FE2D0123BE8F /* DraftReviewView.swift */; };
-		079C695A4364422495C60B46A35B8391 /* padauk_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 595E03B87FD9DF07D9F250E177A8CB3D /* padauk_regular.ttf */; };
-		127F0E20895678CA509768E35C843150 /* PocketPeekApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEBACA3AB1BCEEB0C36788F6D3312D9 /* PocketPeekApp.swift */; };
-		14ACDF73EFFE00A96EB724870604E87D /* BudgetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD43A3291333006A3338EB97418079B /* BudgetsView.swift */; };
-		2088740F9F9A7E41AD3188DA1B69B97E /* onnxruntime-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B4E1CF8AC00754467A60F03C656E1F1D /* onnxruntime-NOTICE.txt */; };
-		21AF49245149D8E64E9F84487F27EF57 /* TransactionEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B3C123577EE7C93486189243228EBF9 /* TransactionEditor.swift */; };
-		26C12603C84E67361EECCE4287212DEC /* Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4B3262402310E9C5EBEE829A47D80457 /* Apache-2.0.txt */; };
-		2A6E3E1B3D4A255222565B6B11B36F96 /* omnilingual-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C74EF44514B9F6D336B73C825DFD7E9C /* omnilingual-LICENSE.txt */; };
-		2C9B9EEDF3C92026A20B6045B60EB50A /* TransactionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E0621E2A891F8782FD5630EE5D15FB3 /* TransactionsView.swift */; };
-		307AD86014CB475E57DDECD2227EA797 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B885D4E561B07E48EB189C549712DD41 /* SettingsView.swift */; };
-		375E75AF0B00AD6D7D65CEC143A08112 /* ScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F22D519D99209C99780D6826AACA882 /* ScanView.swift */; };
-		3F2A7AC04E3CFA1AB680CEA40821CBE4 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37336CDF78A472E0598AD42B5702A9E /* Reminders.swift */; };
-		4037FC3B44728FC0A480FA4B44ACF093 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769580F067A3ED9162970B220B825AF1 /* Theme.swift */; };
-		45E989E9DA51C91C04424A089C291015 /* VoiceModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5AE0A86E594E813CF4F8742DDFD87A7 /* VoiceModelStore.swift */; };
-		4CACBEB222193914F3AF589D78C9C49B /* omnilingual-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = ECB7FE22C1B1196DB82FB36BE44C95A1 /* omnilingual-NOTICE.txt */; };
-		4E0E0255A508455CFBF580DEBA2FDD6B /* onnxruntime in Frameworks */ = {isa = PBXBuildFile; productRef = 058574E4B013EDB4D03E78DB810F25CA /* onnxruntime */; };
-		504F960803E26211C98B27D354FC13D9 /* onnxruntime-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 23D44CC3EC1001527ED032FDE6D9159D /* onnxruntime-LICENSE.txt */; };
-		5A866538E3A2C4EAFB7812F08431C0A9 /* freococo-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1B53C69546B3FE3D8B9D4F0F80C9DFFA /* freococo-NOTICE.txt */; };
-		61E570532A2A2AA32FA7825FDF60118D /* VoiceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FF4CA10DCCBA5EC55005593AD138693 /* VoiceController.swift */; };
-		62D16C586CEB3B1D2A7950917E326493 /* padauk_bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4F7970332C88A107D55A0D547DD2CB8E /* padauk_bold.ttf */; };
-		631963BB8A0143741CED0E326EF92846 /* VoiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3683A38753E05E9004DE5F87CBDFDB3 /* VoiceView.swift */; };
-		69D11BDDADF7564A27677375ED9CC670 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A8ED88288EA515401535D145E50368C0 /* Foundation.framework */; };
-		73E3C415B11A3D6479A40E9069821F9E /* OFL-SchibstedGrotesk.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7258A45D598CDD8561A8AC2542C19B58 /* OFL-SchibstedGrotesk.txt */; };
-		7CA4A5AF7C34C67A54E04D75A6A11898 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82E760676DD710C2CB0C20531BE0BD28 /* OnboardingView.swift */; };
-		7F934F7059B7299A5B06A3AB71CB818A /* VoiceDecoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980939C7EC362BE08804F6AA85DB2EFB /* VoiceDecoding.swift */; };
-		8114EF871EEDBCDE51FB3819D1DBCDE5 /* AuthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB6763D228B9431BBF0FEB59ED3BDBD /* AuthView.swift */; };
-		880C2748CA97F84E8E05E7756D1422B0 /* OFL-Padauk.txt in Resources */ = {isa = PBXBuildFile; fileRef = 075EE4215090619FA113818BA6658105 /* OFL-Padauk.txt */; };
-		8AAF53960AB67F2632EC7F539D5EE10B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8F66AA89E6F743AAE9ECA9F5B692D112 /* PrivacyInfo.xcprivacy */; };
-		A3C68A779AFBDE0BD8913A4CC9886060 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C5D9F550F0086636A030514F3577B3 /* AppStore.swift */; };
-		AED73AB2BFA1C1F2FBF240035C1214A8 /* DebugFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01666ED522E9E57ACEE010AFE2AEBA23 /* DebugFixtures.swift */; };
-		D2422C92A8B5FB9EB0588D60216FE950 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86E3A50F7622F2474330A5700EDC362D /* Assets.xcassets */; };
-		D4F14518FB37DB866AFC8A0589ADAC76 /* onnxruntime-ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = DB11FEBEEB5B5BD232F4092B2634FF45 /* onnxruntime-ThirdPartyNotices.txt */; };
-		E65D23D3160273F8DC1EAE2B8D371563 /* PPVoiceInference.mm in Sources */ = {isa = PBXBuildFile; fileRef = F3054198F57CD61C709D77D3FEEC7668 /* PPVoiceInference.mm */; };
-		EA6CB65B6E6B8252BC6396A939C962B7 /* freococo-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E75C0F11C0C28559033EE56AC9ABD93F /* freococo-LICENSE.txt */; };
-		F492094D52193A8CC4BEF3D4C93E613B /* KeychainVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F164E6FA6836895EB013146BE2429B9F /* KeychainVault.swift */; };
-		F569EF70F2B81255F1DCA0D93B126AC9 /* PocketPeekCore in Frameworks */ = {isa = PBXBuildFile; productRef = B3AB3E3150DE6B78E421FDABF92DDD53 /* PocketPeekCore */; };
-		FDB29FA5954708C178A3E4808239F78D /* SchibstedGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6C4C79C0A653B7ABE68CBE9AAF8AD814 /* SchibstedGrotesk.ttf */; };
+		02A70E3E74D455D16F0AFF09B9269D74 /* TransactionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E0621E2A891F8782FD5630EE5D15FB3 /* TransactionsView.swift */; };
+		0F9615D3CE588B660D42416BD8931273 /* OFL-SchibstedGrotesk.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7258A45D598CDD8561A8AC2542C19B58 /* OFL-SchibstedGrotesk.txt */; };
+		22D53CCD4AF87EB3BEDD33E813554A6E /* Apache-2.0.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4B3262402310E9C5EBEE829A47D80457 /* Apache-2.0.txt */; };
+		23BBB2E8DE4AFF319A3EAAE16A9F0BD3 /* DraftReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50CE27365BB35CFBCED8FE2D0123BE8F /* DraftReviewView.swift */; };
+		2A9C4ACBC90D33BFE95910E057C2C489 /* ScanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F22D519D99209C99780D6826AACA882 /* ScanView.swift */; };
+		2E5324296DDA14CF73DAA241A9FE6CCA /* VoiceModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5AE0A86E594E813CF4F8742DDFD87A7 /* VoiceModelStore.swift */; };
+		33E879F49DCC15EBB51BE022BB1B92EC /* TransactionEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B3C123577EE7C93486189243228EBF9 /* TransactionEditor.swift */; };
+		496AF80B8CC9EE2FCC4D70980B73CEF3 /* VoiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3683A38753E05E9004DE5F87CBDFDB3 /* VoiceView.swift */; };
+		505A72687F54A3CEC7D425E4DC5CCA9D /* omnilingual-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C74EF44514B9F6D336B73C825DFD7E9C /* omnilingual-LICENSE.txt */; };
+		52ADD29A6DE22753D3680553F6E15FA0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B885D4E561B07E48EB189C549712DD41 /* SettingsView.swift */; };
+		53CDD11692B1FBE13FB611B033016754 /* PocketPeekCore in Frameworks */ = {isa = PBXBuildFile; productRef = EFFB8A1F7963CE9A9D20A179D3780967 /* PocketPeekCore */; };
+		621975748D201F3896634920DD9B2BF9 /* AuthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB6763D228B9431BBF0FEB59ED3BDBD /* AuthView.swift */; };
+		65A4F26C3E061E520ABFF5AB8CC75B5E /* DebugFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01666ED522E9E57ACEE010AFE2AEBA23 /* DebugFixtures.swift */; };
+		68969ABE50D0AE9C14EA41F06E04B714 /* PocketPeekApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEEBACA3AB1BCEEB0C36788F6D3312D9 /* PocketPeekApp.swift */; };
+		7376615DDD71E98AC73B8C63E2275318 /* freococo-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E75C0F11C0C28559033EE56AC9ABD93F /* freococo-LICENSE.txt */; };
+		784FC4CFD9D5A0745706F57924254B44 /* onnxruntime.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 82571FAB4565FAD47995C2736898FE05 /* onnxruntime.xcframework */; };
+		92E133C0C34A7BED5CE0018EF737EC6B /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 769580F067A3ED9162970B220B825AF1 /* Theme.swift */; };
+		9306B519B5C6FC8E2264DE4BD9D2F20B /* onnxruntime-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 23D44CC3EC1001527ED032FDE6D9159D /* onnxruntime-LICENSE.txt */; };
+		9BD3F4F282314267FC1693E70DB9D48E /* omnilingual-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = ECB7FE22C1B1196DB82FB36BE44C95A1 /* omnilingual-NOTICE.txt */; };
+		9FE527F0B39E45E05625BC36FA1500A4 /* KeychainVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F164E6FA6836895EB013146BE2429B9F /* KeychainVault.swift */; };
+		AFF29529E2A070E2A9043D57D2B6A3BD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86E3A50F7622F2474330A5700EDC362D /* Assets.xcassets */; };
+		C9AE4EDAD8ABEBD223A66FD87EABFB9D /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EDFCE9DD32F701C7C7C07372E908AC15 /* Foundation.framework */; };
+		CA39CE115B31178CCD2E8D8547F23154 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 8F66AA89E6F743AAE9ECA9F5B692D112 /* PrivacyInfo.xcprivacy */; };
+		CB3E2779D33A8FB7515A375FBD23EBB7 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37336CDF78A472E0598AD42B5702A9E /* Reminders.swift */; };
+		CF9968211F822D84AF57004F3E0351C8 /* VoiceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FF4CA10DCCBA5EC55005593AD138693 /* VoiceController.swift */; };
+		D3BF165C1F7E9493A9E03B5B982D8C3C /* freococo-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 1B53C69546B3FE3D8B9D4F0F80C9DFFA /* freococo-NOTICE.txt */; };
+		D3E911DD038622C22737CD6D747ABB0C /* OFL-Padauk.txt in Resources */ = {isa = PBXBuildFile; fileRef = 075EE4215090619FA113818BA6658105 /* OFL-Padauk.txt */; };
+		E3746470DAE6D4B2E51C5A81DE583DF8 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C5D9F550F0086636A030514F3577B3 /* AppStore.swift */; };
+		E3E7A6A68B726A690FF1EF1D5B0F960F /* VoiceDecoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 980939C7EC362BE08804F6AA85DB2EFB /* VoiceDecoding.swift */; };
+		EA47B95DCFFC4FA57D8C58478245A2F5 /* SchibstedGrotesk.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 6C4C79C0A653B7ABE68CBE9AAF8AD814 /* SchibstedGrotesk.ttf */; };
+		EAC91810190DC574276F6467603435A0 /* PPVoiceInference.mm in Sources */ = {isa = PBXBuildFile; fileRef = F3054198F57CD61C709D77D3FEEC7668 /* PPVoiceInference.mm */; };
+		EB19D68F5E7B9CCC9BD5E4BCF7D09FD9 /* BudgetsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD43A3291333006A3338EB97418079B /* BudgetsView.swift */; };
+		EDC33BF5B7F1CC7EC15F124B1F55C379 /* padauk_bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 4F7970332C88A107D55A0D547DD2CB8E /* padauk_bold.ttf */; };
+		F02F37582AC6DEBE835BA886FE356557 /* onnxruntime-NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B4E1CF8AC00754467A60F03C656E1F1D /* onnxruntime-NOTICE.txt */; };
+		F4BA68096223E84FB98F2D322F9C9D56 /* onnxruntime-ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = DB11FEBEEB5B5BD232F4092B2634FF45 /* onnxruntime-ThirdPartyNotices.txt */; };
+		F614C275E25A6D68A77DFD91375A98CD /* padauk_regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 595E03B87FD9DF07D9F250E177A8CB3D /* padauk_regular.ttf */; };
+		F9EBAFE83356D96ED883A273560CBF3A /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82E760676DD710C2CB0C20531BE0BD28 /* OnboardingView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -65,13 +65,13 @@
 		769580F067A3ED9162970B220B825AF1 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		7E0621E2A891F8782FD5630EE5D15FB3 /* TransactionsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TransactionsView.swift; sourceTree = "<group>"; };
 		7F22D519D99209C99780D6826AACA882 /* ScanView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScanView.swift; sourceTree = "<group>"; };
+		82571FAB4565FAD47995C2736898FE05 /* onnxruntime.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; name = onnxruntime.xcframework; path = ".native-dependencies/1.24.2/onnxruntime.xcframework"; sourceTree = SOURCE_ROOT; };
 		82E760676DD710C2CB0C20531BE0BD28 /* OnboardingView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		86E3A50F7622F2474330A5700EDC362D /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = Resources/Assets.xcassets; sourceTree = "<group>"; };
 		8F66AA89E6F743AAE9ECA9F5B692D112 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = Resources/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		8FF4CA10DCCBA5EC55005593AD138693 /* VoiceController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VoiceController.swift; path = Voice/VoiceController.swift; sourceTree = "<group>"; };
 		980939C7EC362BE08804F6AA85DB2EFB /* VoiceDecoding.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VoiceDecoding.swift; path = Voice/VoiceDecoding.swift; sourceTree = "<group>"; };
 		9BD43A3291333006A3338EB97418079B /* BudgetsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BudgetsView.swift; sourceTree = "<group>"; };
-		A8ED88288EA515401535D145E50368C0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		B3683A38753E05E9004DE5F87CBDFDB3 /* VoiceView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VoiceView.swift; sourceTree = "<group>"; };
 		B4E1CF8AC00754467A60F03C656E1F1D /* onnxruntime-NOTICE.txt */ = {isa = PBXFileReference; includeInIndex = 1; name = "onnxruntime-NOTICE.txt"; path = "Voice/Licenses/onnxruntime-NOTICE.txt"; sourceTree = "<group>"; };
 		B5AE0A86E594E813CF4F8742DDFD87A7 /* VoiceModelStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = VoiceModelStore.swift; path = Voice/VoiceModelStore.swift; sourceTree = "<group>"; };
@@ -82,6 +82,7 @@
 		DB11FEBEEB5B5BD232F4092B2634FF45 /* onnxruntime-ThirdPartyNotices.txt */ = {isa = PBXFileReference; includeInIndex = 1; name = "onnxruntime-ThirdPartyNotices.txt"; path = "Voice/Licenses/onnxruntime-ThirdPartyNotices.txt"; sourceTree = "<group>"; };
 		E75C0F11C0C28559033EE56AC9ABD93F /* freococo-LICENSE.txt */ = {isa = PBXFileReference; includeInIndex = 1; name = "freococo-LICENSE.txt"; path = "Voice/Licenses/freococo-LICENSE.txt"; sourceTree = "<group>"; };
 		ECB7FE22C1B1196DB82FB36BE44C95A1 /* omnilingual-NOTICE.txt */ = {isa = PBXFileReference; includeInIndex = 1; name = "omnilingual-NOTICE.txt"; path = "Voice/Licenses/omnilingual-NOTICE.txt"; sourceTree = "<group>"; };
+		EDFCE9DD32F701C7C7C07372E908AC15 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		EEEBACA3AB1BCEEB0C36788F6D3312D9 /* PocketPeekApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PocketPeekApp.swift; sourceTree = "<group>"; };
 		F164E6FA6836895EB013146BE2429B9F /* KeychainVault.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeychainVault.swift; sourceTree = "<group>"; };
 		F3054198F57CD61C709D77D3FEEC7668 /* PPVoiceInference.mm */ = {isa = PBXFileReference; includeInIndex = 1; name = PPVoiceInference.mm; path = Voice/PPVoiceInference.mm; sourceTree = "<group>"; };
@@ -90,13 +91,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		D8A75436D76AB10717A07AEEF45337EF /* Frameworks */ = {
+		126113E69D21D25B23159E00216450AA /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				69D11BDDADF7564A27677375ED9CC670 /* Foundation.framework in Frameworks */,
-				F569EF70F2B81255F1DCA0D93B126AC9 /* PocketPeekCore in Frameworks */,
-				4E0E0255A508455CFBF580DEBA2FDD6B /* onnxruntime in Frameworks */,
+				C9AE4EDAD8ABEBD223A66FD87EABFB9D /* Foundation.framework in Frameworks */,
+				53CDD11692B1FBE13FB611B033016754 /* PocketPeekCore in Frameworks */,
+				784FC4CFD9D5A0745706F57924254B44 /* onnxruntime.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -107,7 +108,7 @@
 			isa = PBXGroup;
 			children = (
 				1D65E0F84B96C6352CEE92AB4AD6B991 /* Products */,
-				9114D9F3FBD6C7E3307E8A082CBA495C /* Frameworks */,
+				53C21D4646934989723F08565C460178 /* Frameworks */,
 				6B0C3798256F309EA23B12CFDB793A75 /* PocketPeek */,
 				5A0FC5E14B9360EBB178EA71A12C194E /* Default.xcconfig */,
 			);
@@ -119,6 +120,15 @@
 				DA8F1C88595E538F39961D0C7DACEEB4 /* PocketPeek.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		53C21D4646934989723F08565C460178 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				937A979D94CAF6949ADFCA421B5BCCDF /* iOS */,
+				82571FAB4565FAD47995C2736898FE05 /* onnxruntime.xcframework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 		6B0C3798256F309EA23B12CFDB793A75 /* PocketPeek */ = {
@@ -166,18 +176,10 @@
 			path = PocketPeek;
 			sourceTree = "<group>";
 		};
-		9114D9F3FBD6C7E3307E8A082CBA495C /* Frameworks */ = {
+		937A979D94CAF6949ADFCA421B5BCCDF /* iOS */ = {
 			isa = PBXGroup;
 			children = (
-				AD25A6DD24B858011720AD8CA56141BD /* iOS */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		AD25A6DD24B858011720AD8CA56141BD /* iOS */ = {
-			isa = PBXGroup;
-			children = (
-				A8ED88288EA515401535D145E50368C0 /* Foundation.framework */,
+				EDFCE9DD32F701C7C7C07372E908AC15 /* Foundation.framework */,
 			);
 			name = iOS;
 			sourceTree = "<group>";
@@ -185,13 +187,13 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		2A8AC761A5CD955410E943CFD51EE2EA /* PocketPeek */ = {
+		70B2D50501B4E4A5E449772AE81E6C52 /* PocketPeek */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 8EE280C1CA32B4017AA6DF7961A3E464 /* Build configuration list for PBXNativeTarget "PocketPeek" */;
+			buildConfigurationList = D37B25C302D3E28ECEA44AE6285B9724 /* Build configuration list for PBXNativeTarget "PocketPeek" */;
 			buildPhases = (
-				06E105DF0FB07C804F0E990DF3DDE117 /* Sources */,
-				D8A75436D76AB10717A07AEEF45337EF /* Frameworks */,
-				98235C8D4585E1335E0DD6885E57F4FE /* Resources */,
+				6B57C5846B0127133D78CE05E7A826E0 /* Sources */,
+				126113E69D21D25B23159E00216450AA /* Frameworks */,
+				66BBD47BF11B73250624C97C76A867BB /* Resources */,
 			);
 			buildRules = (
 			);
@@ -199,8 +201,7 @@
 			);
 			name = PocketPeek;
 			packageProductDependencies = (
-				B3AB3E3150DE6B78E421FDABF92DDD53 /* PocketPeekCore */,
-				058574E4B013EDB4D03E78DB810F25CA /* onnxruntime */,
+				EFFB8A1F7963CE9A9D20A179D3780967 /* PocketPeekCore */,
 			);
 			productName = PocketPeek;
 			productReference = DA8F1C88595E538F39961D0C7DACEEB4 /* PocketPeek.app */;
@@ -227,68 +228,67 @@
 			mainGroup = 1D1FEB8DC91E799463B029FDAF982F07;
 			minimizedProjectReferenceProxies = 0;
 			packageReferences = (
-				43C69618A54B5EB9B88546647D78BBA1 /* XCLocalSwiftPackageReference "." */,
-				3B27A950893AF3E420217DF9022E339D /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */,
+				32E78FC951400540F2076E79FFA1B5D3 /* XCLocalSwiftPackageReference "." */,
 			);
 			preferredProjectObjectVersion = 100;
 			productRefGroup = 1D65E0F84B96C6352CEE92AB4AD6B991 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				2A8AC761A5CD955410E943CFD51EE2EA /* PocketPeek */,
+				70B2D50501B4E4A5E449772AE81E6C52 /* PocketPeek */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		98235C8D4585E1335E0DD6885E57F4FE /* Resources */ = {
+		66BBD47BF11B73250624C97C76A867BB /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D2422C92A8B5FB9EB0588D60216FE950 /* Assets.xcassets in Resources */,
-				880C2748CA97F84E8E05E7756D1422B0 /* OFL-Padauk.txt in Resources */,
-				73E3C415B11A3D6479A40E9069821F9E /* OFL-SchibstedGrotesk.txt in Resources */,
-				8AAF53960AB67F2632EC7F539D5EE10B /* PrivacyInfo.xcprivacy in Resources */,
-				FDB29FA5954708C178A3E4808239F78D /* SchibstedGrotesk.ttf in Resources */,
-				62D16C586CEB3B1D2A7950917E326493 /* padauk_bold.ttf in Resources */,
-				079C695A4364422495C60B46A35B8391 /* padauk_regular.ttf in Resources */,
-				26C12603C84E67361EECCE4287212DEC /* Apache-2.0.txt in Resources */,
-				EA6CB65B6E6B8252BC6396A939C962B7 /* freococo-LICENSE.txt in Resources */,
-				5A866538E3A2C4EAFB7812F08431C0A9 /* freococo-NOTICE.txt in Resources */,
-				2A6E3E1B3D4A255222565B6B11B36F96 /* omnilingual-LICENSE.txt in Resources */,
-				4CACBEB222193914F3AF589D78C9C49B /* omnilingual-NOTICE.txt in Resources */,
-				504F960803E26211C98B27D354FC13D9 /* onnxruntime-LICENSE.txt in Resources */,
-				2088740F9F9A7E41AD3188DA1B69B97E /* onnxruntime-NOTICE.txt in Resources */,
-				D4F14518FB37DB866AFC8A0589ADAC76 /* onnxruntime-ThirdPartyNotices.txt in Resources */,
+				AFF29529E2A070E2A9043D57D2B6A3BD /* Assets.xcassets in Resources */,
+				D3E911DD038622C22737CD6D747ABB0C /* OFL-Padauk.txt in Resources */,
+				0F9615D3CE588B660D42416BD8931273 /* OFL-SchibstedGrotesk.txt in Resources */,
+				CA39CE115B31178CCD2E8D8547F23154 /* PrivacyInfo.xcprivacy in Resources */,
+				EA47B95DCFFC4FA57D8C58478245A2F5 /* SchibstedGrotesk.ttf in Resources */,
+				EDC33BF5B7F1CC7EC15F124B1F55C379 /* padauk_bold.ttf in Resources */,
+				F614C275E25A6D68A77DFD91375A98CD /* padauk_regular.ttf in Resources */,
+				22D53CCD4AF87EB3BEDD33E813554A6E /* Apache-2.0.txt in Resources */,
+				7376615DDD71E98AC73B8C63E2275318 /* freococo-LICENSE.txt in Resources */,
+				D3BF165C1F7E9493A9E03B5B982D8C3C /* freococo-NOTICE.txt in Resources */,
+				505A72687F54A3CEC7D425E4DC5CCA9D /* omnilingual-LICENSE.txt in Resources */,
+				9BD3F4F282314267FC1693E70DB9D48E /* omnilingual-NOTICE.txt in Resources */,
+				9306B519B5C6FC8E2264DE4BD9D2F20B /* onnxruntime-LICENSE.txt in Resources */,
+				F02F37582AC6DEBE835BA886FE356557 /* onnxruntime-NOTICE.txt in Resources */,
+				F4BA68096223E84FB98F2D322F9C9D56 /* onnxruntime-ThirdPartyNotices.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		06E105DF0FB07C804F0E990DF3DDE117 /* Sources */ = {
+		6B57C5846B0127133D78CE05E7A826E0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A3C68A779AFBDE0BD8913A4CC9886060 /* AppStore.swift in Sources */,
-				8114EF871EEDBCDE51FB3819D1DBCDE5 /* AuthView.swift in Sources */,
-				14ACDF73EFFE00A96EB724870604E87D /* BudgetsView.swift in Sources */,
-				AED73AB2BFA1C1F2FBF240035C1214A8 /* DebugFixtures.swift in Sources */,
-				04C0AE27A65BBD0C7FFC1CDDA1468554 /* DraftReviewView.swift in Sources */,
-				F492094D52193A8CC4BEF3D4C93E613B /* KeychainVault.swift in Sources */,
-				7CA4A5AF7C34C67A54E04D75A6A11898 /* OnboardingView.swift in Sources */,
-				127F0E20895678CA509768E35C843150 /* PocketPeekApp.swift in Sources */,
-				3F2A7AC04E3CFA1AB680CEA40821CBE4 /* Reminders.swift in Sources */,
-				375E75AF0B00AD6D7D65CEC143A08112 /* ScanView.swift in Sources */,
-				307AD86014CB475E57DDECD2227EA797 /* SettingsView.swift in Sources */,
-				4037FC3B44728FC0A480FA4B44ACF093 /* Theme.swift in Sources */,
-				21AF49245149D8E64E9F84487F27EF57 /* TransactionEditor.swift in Sources */,
-				2C9B9EEDF3C92026A20B6045B60EB50A /* TransactionsView.swift in Sources */,
-				E65D23D3160273F8DC1EAE2B8D371563 /* PPVoiceInference.mm in Sources */,
-				61E570532A2A2AA32FA7825FDF60118D /* VoiceController.swift in Sources */,
-				7F934F7059B7299A5B06A3AB71CB818A /* VoiceDecoding.swift in Sources */,
-				45E989E9DA51C91C04424A089C291015 /* VoiceModelStore.swift in Sources */,
-				631963BB8A0143741CED0E326EF92846 /* VoiceView.swift in Sources */,
+				E3746470DAE6D4B2E51C5A81DE583DF8 /* AppStore.swift in Sources */,
+				621975748D201F3896634920DD9B2BF9 /* AuthView.swift in Sources */,
+				EB19D68F5E7B9CCC9BD5E4BCF7D09FD9 /* BudgetsView.swift in Sources */,
+				65A4F26C3E061E520ABFF5AB8CC75B5E /* DebugFixtures.swift in Sources */,
+				23BBB2E8DE4AFF319A3EAAE16A9F0BD3 /* DraftReviewView.swift in Sources */,
+				9FE527F0B39E45E05625BC36FA1500A4 /* KeychainVault.swift in Sources */,
+				F9EBAFE83356D96ED883A273560CBF3A /* OnboardingView.swift in Sources */,
+				68969ABE50D0AE9C14EA41F06E04B714 /* PocketPeekApp.swift in Sources */,
+				CB3E2779D33A8FB7515A375FBD23EBB7 /* Reminders.swift in Sources */,
+				2A9C4ACBC90D33BFE95910E057C2C489 /* ScanView.swift in Sources */,
+				52ADD29A6DE22753D3680553F6E15FA0 /* SettingsView.swift in Sources */,
+				92E133C0C34A7BED5CE0018EF737EC6B /* Theme.swift in Sources */,
+				33E879F49DCC15EBB51BE022BB1B92EC /* TransactionEditor.swift in Sources */,
+				02A70E3E74D455D16F0AFF09B9269D74 /* TransactionsView.swift in Sources */,
+				EAC91810190DC574276F6467603435A0 /* PPVoiceInference.mm in Sources */,
+				CF9968211F822D84AF57004F3E0351C8 /* VoiceController.swift in Sources */,
+				E3E7A6A68B726A690FF1EF1D5B0F960F /* VoiceDecoding.swift in Sources */,
+				2E5324296DDA14CF73DAA241A9FE6CCA /* VoiceModelStore.swift in Sources */,
+				496AF80B8CC9EE2FCC4D70980B73CEF3 /* VoiceView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -359,65 +359,6 @@
 			};
 			name = Debug;
 		};
-		5DFEAF626A803CA797742A2A65600F48 /* Release */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5A0FC5E14B9360EBB178EA71A12C194E /* Default.xcconfig */;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = PocketPeek/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_NAME = PocketPeek;
-				SDKROOT = iphoneos;
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_OBJC_BRIDGING_HEADER = "PocketPeek/Voice/PocketPeekVoice-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		B2B0F7CD08460E94A01748798621F280 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			baseConfigurationReference = 5A0FC5E14B9360EBB178EA71A12C194E /* Default.xcconfig */;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
-				CLANG_ENABLE_OBJC_ARC = YES;
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_USER_SCRIPT_SANDBOXING = YES;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = PocketPeek/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-				);
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_NAME = PocketPeek;
-				SDKROOT = iphoneos;
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_OBJC_BRIDGING_HEADER = "PocketPeek/Voice/PocketPeekVoice-Bridging-Header.h";
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
 		B63704E910ADE90BE5F5229CE83813B1 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -475,6 +416,65 @@
 			};
 			name = Release;
 		};
+		C128FBB73B5CA5A8A44FD7398A348D57 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5A0FC5E14B9360EBB178EA71A12C194E /* Default.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketPeek/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = PocketPeek;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "PocketPeek/Voice/PocketPeekVoice-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		F8B1BD58C0E8ADE6D6B593CDB93CAC07 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5A0FC5E14B9360EBB178EA71A12C194E /* Default.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_CXX_LANGUAGE_STANDARD = "c++17";
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PocketPeek/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_NAME = PocketPeek;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "PocketPeek/Voice/PocketPeekVoice-Bridging-Header.h";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -487,11 +487,11 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		8EE280C1CA32B4017AA6DF7961A3E464 /* Build configuration list for PBXNativeTarget "PocketPeek" */ = {
+		D37B25C302D3E28ECEA44AE6285B9724 /* Build configuration list for PBXNativeTarget "PocketPeek" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				5DFEAF626A803CA797742A2A65600F48 /* Release */,
-				B2B0F7CD08460E94A01748798621F280 /* Debug */,
+				C128FBB73B5CA5A8A44FD7398A348D57 /* Release */,
+				F8B1BD58C0E8ADE6D6B593CDB93CAC07 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -499,32 +499,16 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		43C69618A54B5EB9B88546647D78BBA1 /* XCLocalSwiftPackageReference "." */ = {
+		32E78FC951400540F2076E79FFA1B5D3 /* XCLocalSwiftPackageReference "." */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = .;
 		};
 /* End XCLocalSwiftPackageReference section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		3B27A950893AF3E420217DF9022E339D /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/microsoft/onnxruntime-swift-package-manager";
-			requirement = {
-				kind = exactVersion;
-				version = 1.24.2;
-			};
-		};
-/* End XCRemoteSwiftPackageReference section */
-
 /* Begin XCSwiftPackageProductDependency section */
-		058574E4B013EDB4D03E78DB810F25CA /* onnxruntime */ = {
+		EFFB8A1F7963CE9A9D20A179D3780967 /* PocketPeekCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 3B27A950893AF3E420217DF9022E339D /* XCRemoteSwiftPackageReference "onnxruntime-swift-package-manager" */;
-			productName = onnxruntime;
-		};
-		B3AB3E3150DE6B78E421FDABF92DDD53 /* PocketPeekCore */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 43C69618A54B5EB9B88546647D78BBA1 /* XCLocalSwiftPackageReference "." */;
+			package = 32E78FC951400540F2076E79FFA1B5D3 /* XCLocalSwiftPackageReference "." */;
 			productName = PocketPeekCore;
 		};
 /* End XCSwiftPackageProductDependency section */

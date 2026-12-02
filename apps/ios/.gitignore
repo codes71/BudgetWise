@@ -6,3 +6,4 @@ Config.local.xcconfig
 Config/Local.xcconfig
 DerivedData*/
 .swiftpm/
+.native-dependencies/

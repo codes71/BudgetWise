@@ -26,7 +26,7 @@ xcodebuild -project PocketPeek.xcodeproj -scheme PocketPeek \
   -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
 ```
 
-The app links the local `PocketPeekCore` Swift package and Microsoft's official `onnxruntime` product at exactly **1.24.2**. First build downloads that package and its prebuilt framework. Speech model downloads are a separate, opt-in app operation. CI performs core tests, decoder and download tests, and a simulator build; it does not sign, install or upload an app.
+The shared Xcode scheme builds the local `PocketPeekCore` Swift package and links Microsoft’s native ONNX Runtime 1.24.2 XCFramework. On the first build the scheme downloads the official `Microsoft.ML.OnnxRuntime` NuGet archive from NuGet.org, verifies its pinned SHA-256, and installs the framework under the ignored `.native-dependencies/` directory. Subsequent builds reuse that installation. For a target-only build or prefetch, run `python3 scripts/prepare-onnxruntime.py` first. The speech models are downloaded separately when a user opts in. CI prepares the framework, tests the shared core, decoder and download logic, and builds for iPhone Simulator without signing.
 
 ## API configuration
 
