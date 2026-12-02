@@ -33,6 +33,7 @@ target.build_configurations.each do |configuration|
   settings['CODE_SIGN_STYLE'] = 'Automatic'
   settings['GENERATE_INFOPLIST_FILE'] = 'NO'
   settings['INFOPLIST_FILE'] = 'PocketPeek/Info.plist'
+  settings.delete('ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME')
   settings['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
   settings['TARGETED_DEVICE_FAMILY'] = '1,2'
   settings['SUPPORTS_MACCATALYST'] = 'NO'

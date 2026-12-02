@@ -1,6 +1,6 @@
 # Pocket Peek
 
-Pocket Peek is an iOS, Android and web app for recording income and expenses, planning monthly budgets, and seeing where money goes. Optional receipt scanning and voice parsing help prepare entries for the user to review.
+Pocket Peek is an Android and web app for recording income and expenses, planning monthly budgets, and seeing where money goes. Optional receipt scanning and voice parsing help prepare entries for the user to review.
 
 ## Current migration status
 
@@ -11,7 +11,7 @@ The repository name and existing production API host remain unchanged. The new A
 ## Repository layout
 
 - `apps/web/`: the Next.js web app and `/api/v1` mobile API, deployed on Vercel. Run npm commands below from this directory.
-- `apps/ios/`: the SwiftUI iPhone and iPad app. See [iOS setup and verification](apps/ios/README.md).
+- `apps/ios/`: the blank iPhone and iPad app with its local services. See [iOS setup and verification](apps/ios/README.md).
 - `apps/android/`: the Android Gradle project. Run `./gradlew` here.
 - `brand/`: logo and icon sources shared by the apps.
 - `docs/`: release guidance, architecture notes, plans, and historical evidence.

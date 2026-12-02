@@ -1,10 +1,10 @@
 # Pocket Peek for iPhone
 
-Native SwiftUI iPhone and iPad app, minimum iOS 17. It shares the existing Pocket Peek account and mobile API with Android. The project uses the current approved Folded Pocket logo, icon vectors, palette and bundled Padauk fonts.
+The iOS 17+ target builds a blank SwiftUI window on iPhone and iPad and retains the Pocket Peek app icon.
 
 ## Open and build
 
-Requirements: full Xcode with an iOS Simulator SDK, Ruby and `xcodeproj` 1.28.1. The Ruby generator is the source of truth for project membership. It discovers app Swift and Objective-C++ sources, includes fonts/privacy/license resources, and excludes portable voice test fixtures from the app. Regenerate after adding or removing a source or resource.
+Requirements: full Xcode with an iOS Simulator SDK, Ruby and `xcodeproj` 1.28.1. The Ruby generator is the source of truth for project membership. It discovers app Swift and Objective-C++ sources, includes the app icon, privacy manifest and license resources, and excludes portable voice test fixtures from the app. Regenerate after adding or removing a source or resource.
 
 ```sh
 cd apps/ios
@@ -32,7 +32,7 @@ The shared Xcode scheme builds the local `PocketPeekCore` Swift package and link
 
 The default is the existing HTTPS mobile API:
 `https://budgetwis3.vercel.app/api/v1/`.
-No API secrets or account credentials are embedded in the project. Normal sign-in obtains the user's bearer token, stored in Keychain.
+No API secrets or account credentials are embedded in the project. The account service stores bearer tokens in Keychain.
 
 For a local override, create ignored `Config/Local.xcconfig`. The checked-in default config includes it optionally, so no project regeneration is needed. For example:
 
@@ -54,26 +54,8 @@ A free Personal Team's provisioning profile expires after **7 days**, so this ro
 
 For convenient beta installation and updates, **TestFlight** is the suitable Apple route. It requires Apple Developer Program membership, currently **US$99 per year** or local equivalent, and each beta build can be tested for **90 days**. Enrollment, payment, app registration, signing and upload are separate user-controlled steps. No enrollment, account mutation or upload is performed by this project generator or CI. See [membership](https://developer.apple.com/help/account/membership/program-enrollment/) and [TestFlight overview](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/).
 
-## Voice, receipts and validation
+## On-device services
 
-Burmese speech runs on the phone using the existing Android model pair. The optional model download is about 1.11 GB; download and physical-iPhone inference need their own validation. Recognized words go to the existing text parsing endpoint only after consent. Audio stays on the phone. See [native voice details and license notices](PocketPeek/Voice/README.md).
+The app opens a blank window on iPhone and iPad. It still initializes the account store, resumes sync for existing sessions, handles background voice-model downloads, and retains the device’s ledger, credentials, preferences, reminders, and drafts. A fresh install has no interactive sign-in or entry flow.
 
-Receipt and KPay capture uses the native camera or photo picker, then the existing scan API. Scan and voice results are reviewed before saving. AI processing requires internet and explicit first-use consent. Manual entries and the local ledger work without internet; budget-plan and month-end writes require the server.
-
-A successful simulator build cannot establish camera, microphone, model memory/latency, signing, data transfer or real-device acceptance. Validate these on the intended iPhone before calling the port release-ready. Sign into the existing account and verify its synced ledger before relying on the new device.
-
-## Brand resources
-
-`PocketPeek/Resources/Assets.xcassets` contains an opaque 1024px app icon rendered directly from `brand/store-icon.svg`, a vector `PocketMark` from `brand/logo-mark.svg`, the transparent Folded Pocket symbol and outlined wordmark from the canonical brand SVGs, and 20 template PDF icons named `PocketAdd`, `PocketBudget`, `PocketFood`, etc. Geometry and colors are unchanged. The app icon leaves corner clipping to iOS.
-
-The vector sources in the repository's `brand/` directory remain the source of truth. CairoSVG 2.9.1 produced the PDFs and app-icon rendering; Pillow 12.3.0 converted the opaque app icon to RGB. Rendering these assets does not redesign the app UI.
-
-## Ledger and entry flows
-
-Transactions shows the selected month's remaining balance (carried over + income − spending), spending trend or category totals, and dated entries. Tap the balance for its breakdown and the search icon for the complete ledger. Transactions and Budgets share a New entry action for receipt scanning, Burmese voice, typing, or direct income. Regular-width iPads show the ledger or budget alongside the selected detail. Settings keeps its controls in one scroll.
-
-The English interface uses Schibsted Grotesk from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/schibstedgrotesk). Its SIL Open Font License is bundled with the font. Burmese uses Padauk. Large text, dark appearance and Myanmar numerals follow the app and system settings.
-
-## Simulator fixtures
-
-Launch a Debug build with `-demo -prototype` for isolated local sample data. Add `-design-lab -overview-data worst` for long names and large amounts. Other fixture values are `empty`, `one` and `thousand`. Add `-receipt-fixture` for a mismatched receipt or `-onboarding-fixture` for first-run setup. Release builds exclude demo launch paths. The optional model pack, camera and payment recognition require separate hardware checks.
+The shared core, native Burmese voice runtime and mobile API client remain available for the next interface. See the [native voice details and license notices](PocketPeek/Voice/README.md).

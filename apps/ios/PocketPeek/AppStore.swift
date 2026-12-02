@@ -1,5 +1,5 @@
 import Foundation
-import SwiftUI
+import Combine
 import Network
 import PocketPeekCore
 
@@ -19,7 +19,6 @@ final class AppStore: ObservableObject {
     @Published var requiresSignIn = false
     @Published var error: String?
     @Published var notice: String?
-    @Published var selectedTab = 0
     @Published var reminderMonth: String?
     @Published var language: String { didSet { UserDefaults.standard.set(language, forKey: "language") } }
     @Published var myanmarDigits: Bool { didSet { UserDefaults.standard.set(myanmarDigits, forKey: "myanmarDigits") } }
@@ -65,13 +64,9 @@ final class AppStore: ObservableObject {
         let configured = Bundle.main.object(forInfoDictionaryKey: "BudgetWiseAPIBaseURL") as? String ?? ""
         api = APIClient(baseURL: URL(string: configured) ?? URL(string: "https://api.budgetwise.invalid/api/v1/")!)
         syncEngine = SyncEngine(store: local, api: api)
-        reminders.onOpen = { [weak self] owner in
-            guard self?.session?.user.id == owner else { return }
-            self?.selectedTab = 1
-        }
         reminders.onOpenMonth = { [weak self] owner, month in
             guard self?.session?.user.id == owner else { return }
-            self?.reminderMonth = month; self?.selectedTab = 1
+            self?.reminderMonth = month
         }
         monitor.pathUpdateHandler = { [weak self] path in
             let offline = path.status != .satisfied
@@ -149,13 +144,13 @@ final class AppStore: ObservableObject {
         guard captured == generation, !deleting else { throw ValidationError.busy }
         guard !state.deletionConfirmed else { try await finishDeletion(grant.user.id); throw ValidationError.accountDeleted }
         voice.cancel(); undoTask?.cancel(); canUndo = false
-        session = grant; snapshot = nil; error = nil; requiresSignIn = false; selectedTab = 0
+        session = grant; snapshot = nil; error = nil; requiresSignIn = false
         UserDefaults.standard.set(grant.user.id, forKey: "activeAccount")
         remindersEnabled = UserDefaults.standard.bool(forKey: "reminders." + grant.user.id)
         try await reload(owner: grant.user.id)
         if let previousOwner { await reminders.cancel(ownerID: previousOwner) }
         guard captured == generation else { return }
-        if let month = reminders.takePendingMonth(ownerID: grant.user.id) { reminderMonth = month; selectedTab = 1 }
+        if let month = reminders.takePendingMonth(ownerID: grant.user.id) { reminderMonth = month }
         Task { await sync(automatic: true) }
     }
     func signOut() async {

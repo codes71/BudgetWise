@@ -1,17 +1,7 @@
 #if DEBUG
 import Foundation
-import SwiftUI
 import PocketPeekCore
 
-/// Simulator-only receipt fixture. It never calls an AI provider or the production API.
-enum DebugReceiptFixture {
-    static var result: ScanResult {
-        ScanResult(kind: "receipt", merchant: "Simulator Market", date: Finance.date(), total: 10_000, entries: [
-            DraftEntry(type: .expense, amount: 5_000, category: "Groceries", description: "Rice", date: Finance.date(), dateGuessed: true, items: [ScanItem(name: "Rice", amount: 5_000, quantity: 2, unitPrice: 2_500)]),
-            DraftEntry(type: .expense, amount: 3_000, category: "Other", description: "Soap", date: Finance.date(), dateGuessed: true, items: [ScanItem(name: "Soap", amount: 3_000, quantity: 1, unitPrice: 3_000)])
-        ])
-    }
-}
 /// A separate local ledger used for design review on the simulator.
 enum DebugOverviewFixture {
     static var rows: [TransactionInput] {
@@ -43,16 +33,6 @@ enum DebugOverviewFixture {
 }
 enum OverviewDataFixture: String, CaseIterable {
     case demo, worst, empty, one, thousand
-
-    var title: String {
-        switch self {
-        case .demo: return "Demo"
-        case .worst: return "Worst case"
-        case .empty: return "Empty"
-        case .one: return "One entry"
-        case .thousand: return "1,000 entries"
-        }
-    }
 
     static var launchSelection: Self {
         let args = ProcessInfo.processInfo.arguments
@@ -111,31 +91,6 @@ enum OverviewDataFixture: String, CaseIterable {
             row.clientId = String(format: "d8619e43-eafe-4ae5-955f-%012d", index)
             return row
         }
-    }
-}
-
-struct DebugOverviewDataMenu: View {
-    @EnvironmentObject private var store: AppStore
-
-    var body: some View {
-        Menu {
-            ForEach(OverviewDataFixture.allCases, id: \.self) { fixture in
-                Button {
-                    Task { await store.selectDesignData(fixture) }
-                } label: {
-                    if fixture == store.designData { Label(fixture.title, systemImage: "checkmark") }
-                    else { Text(fixture.title) }
-                }
-                .accessibilityIdentifier("lab-data-" + fixture.rawValue)
-            }
-        } label: {
-            Label(store.designData.title, systemImage: "cylinder.split.1x2").font(.caption)
-                .frame(minWidth: 44, minHeight: 44)
-        }
-        .accessibilityLabel("Test data")
-        .accessibilityValue(store.designData.title)
-        .accessibilityIdentifier("lab-data-menu")
-        .disabled(store.loadingDesignData)
     }
 }
 #endif

@@ -35,12 +35,6 @@
 	<string>Take a receipt or KPay photo to review entries before saving.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Recognize Burmese spending entries on your iPhone. Audio stays on this device.</string>
-	<key>UIAppFonts</key>
-	<array>
-		<string>SchibstedGrotesk.ttf</string>
-		<string>padauk_regular.ttf</string>
-		<string>padauk_bold.ttf</string>
-	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
