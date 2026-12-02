@@ -187,18 +187,15 @@ struct OverviewView: View {
     private var unit: some View { Text(store.text("Ks", "ကျပ်")).font(store.journalFont(.title3, weight: .semibold)).foregroundStyle(PeekTheme.muted) }
     private var firstExpense: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Image("PocketWallet")
+                .renderingMode(.template).resizable().scaledToFit().frame(width: 29, height: 29)
+                .foregroundStyle(PeekTheme.accent)
+                .frame(width: 54, height: 54).background(PeekTheme.raised, in: Circle())
+                .accessibilityHidden(true)
             Text(store.text("Add your first expense", "ပထမဆုံး အသုံးစရိတ် ထည့်ပါ")).font(store.journalFont(.title2, weight: .bold))
             Text(store.text("Your spending and balance will appear here.", "သုံးငွေနှင့် လက်ကျန်ကို ဒီမှာ ကြည့်နိုင်ပါတယ်။")).foregroundStyle(PeekTheme.muted)
-            firstAction(.expense, "keyboard", store.text("Type an entry", "ရိုက်ထည့်မည်"))
-            firstAction(.scan, "text.viewfinder", store.text("Scan a receipt", "ပြေစာဖတ်မည်"))
-            firstAction(.voice, "mic", store.text("Say it", "အသံဖြင့်ထည့်မည်"))
         }
-    }
-    private func firstAction(_ route: EntryRoute, _ symbol: String, _ title: String) -> some View {
-        Button { add(route) } label: {
-            HStack { Label(title, systemImage: symbol); Spacer(); Image(systemName: "chevron.right") }
-                .frame(minHeight: 44)
-        }.foregroundStyle(PeekTheme.accent)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
