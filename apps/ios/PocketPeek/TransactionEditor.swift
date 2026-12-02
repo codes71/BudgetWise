@@ -139,7 +139,8 @@ struct TransactionEditor: View {
                     }
                 }
             }
-            .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            .presentationDetents([.large]).presentationDragIndicator(.visible)
+            .presentationBackground(PeekTheme.ground)
         }
         .onChange(of: draft.type) { _, _ in persist() }.onChange(of: draft.amount) { _, _ in persist() }.onChange(of: draft.description) { _, _ in persist() }.onChange(of: draft.category) { _, _ in persist() }.onChange(of: draft.date) { _, _ in persist() }.onChange(of: draft.items) { before, after in updateItemTotal(before: before, after: after); persist() }
         .confirmationDialog(store.text("Delete this entry?", "ဒီစာရင်းကို ဖျက်မလား"), isPresented: $showDelete, titleVisibility: .visible) { Button(store.text("Delete", "ဖျက်မည်"), role: .destructive) { if let transaction { Task { await store.delete([transaction], owner: owner); dismiss() } } } }

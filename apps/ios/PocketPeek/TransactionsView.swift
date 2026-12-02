@@ -20,8 +20,9 @@ struct OverviewView: View {
         let months = Set(rows.map { String($0.date.prefix(7)) } + store.monthPlans.map(\.month) + [Finance.month(), month]).sorted(by: >)
         let income = store.amount(monthly, type: .income)
         let spent = store.amount(monthly, type: .expense)
-        let carry = Finance.roundedKyat(store.monthPlans.first(where: { $0.month == month })?.carriedOver ?? 0) ?? 0
-        let balance = income + carry - spent
+        let carry = store.snapshot?.carriedOver(in: month) ?? (store.isDemo ? 0 : nil)
+        let balance = income + (carry ?? 0) - spent
+        let amountLabel = carry == nil ? store.text("Net activity", "အသားတင်ငွေ") : store.text("Remaining balance", "လက်ကျန်ငွေ")
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 19) {
@@ -36,8 +37,8 @@ struct OverviewView: View {
                     }
                     PeekCard {
                         ViewThatFits(in: .horizontal) {
-                            HStack { balanceLabel.fixedSize(); Spacer(); monthButton.fixedSize() }
-                            VStack(alignment: .leading) { balanceLabel; monthButton }
+                            HStack { balanceLabel(amountLabel).fixedSize(); Spacer(); monthButton.fixedSize() }
+                            VStack(alignment: .leading) { balanceLabel(amountLabel); monthButton }
                         }
                         Button { balanceDetails = true } label: {
                             let digits = String(store.money(balance).dropLast(3))
@@ -53,11 +54,16 @@ struct OverviewView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(store.text("Remaining balance", "လက်ကျန်ငွေ"))
+                        .accessibilityLabel(amountLabel)
                         .accessibilityValue(store.money(balance)).accessibilityHint(store.text("Show breakdown", "အသေးစိတ် ကြည့်ရန်"))
                         .accessibilityIdentifier("remaining-balance")
+                        if carry == nil {
+                            Text(store.text("Carryover is unconfirmed. Showing income minus spending.",
+                                            "သယ်လာငွေကို အတည်မပြုရသေးပါ။ ဝင်ငွေထဲမှ သုံးငွေနုတ်ထားသော ပမာဏကို ပြထားပါသည်။"))
+                                .font(.subheadline).foregroundStyle(PeekTheme.muted)
+                        }
                     }
-                    if balance < 0 {
+                    if carry != nil, balance < 0 {
                         NoticeView(message: store.text("Spending is above your balance", "အသုံးစရိတ်သည် လက်ကျန်ထက် များနေသည်"))
                     }
                     if monthly.contains(where: { $0.type == .expense }) {
@@ -103,6 +109,7 @@ struct OverviewView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $showSearch) { TransactionsView(addEntry: { add(.add) }) }
         .onChange(of: month) { _, _ in selectedID = nil }
+        .task(id: month + (store.isOffline ? "-offline" : "-online")) { await store.refreshLedgerCarry(for: month) }
         .sheet(isPresented: $chooseMonth) {
             NavigationStack {
                 List(months, id: \.self) { candidate in
@@ -118,11 +125,17 @@ struct OverviewView: View {
                     VStack(alignment: .leading, spacing: 16) {
                         Text(store.monthTitle(month)).font(store.journalFont(.headline, weight: .semibold))
                         PeekCard {
-                            LedgerAmountLine(label: store.text("Carried over", "လက်ကျန်သယ်လာငွေ"), amount: store.money(carry))
+                            LedgerAmountLine(label: store.text("Carried over", "လက်ကျန်သယ်လာငွေ"), amount: carry.map(store.money) ?? store.text("Unconfirmed", "အတည်မပြုရသေးပါ"))
                             LedgerAmountLine(label: store.text("Income", "ဝင်ငွေ"), amount: store.money(income))
                             LedgerAmountLine(label: store.text("Spending", "အသုံးစရိတ်"), amount: store.money(spent))
                             Divider()
-                            LedgerAmountLine(label: store.text("Remaining balance", "လက်ကျန်ငွေ"), amount: store.money(balance))
+                            LedgerAmountLine(label: amountLabel, amount: store.money(balance))
+                            if carry == nil, !store.isOffline {
+                                Button(store.text("Retry carryover lookup", "သယ်လာငွေကို ပြန်ယူမည်")) {
+                                    let requestedMonth = month
+                                    Task { await store.refreshLedgerCarry(for: requestedMonth) }
+                                }
+                            }
                         }
                     }.padding(20)
                 }.background(PeekTheme.ground).navigationTitle(store.text("Balance breakdown", "လက်ကျန်ငွေ အသေးစိတ်"))
@@ -159,8 +172,8 @@ struct OverviewView: View {
         Button { Task { await store.sync() } } label: { Text(store.syncStatusText).font(store.journalFont(.caption, weight: .semibold)).foregroundStyle(PeekTheme.muted).frame(minHeight: 44) }
             .disabled(store.syncing || store.isDemo)
     }
-    private var balanceLabel: some View {
-        Text(store.text("Remaining balance", "လက်ကျန်ငွေ")).font(store.journalFont(.subheadline, weight: .semibold)).foregroundStyle(PeekTheme.muted)
+    private func balanceLabel(_ label: String) -> some View {
+        Text(label).font(store.journalFont(.subheadline, weight: .semibold)).foregroundStyle(PeekTheme.muted)
     }
     private var monthButton: some View {
         Button { chooseMonth = true } label: {

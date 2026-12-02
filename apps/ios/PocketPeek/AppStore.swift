@@ -223,6 +223,25 @@ final class AppStore: ObservableObject {
             }
         }
     }
+    /// Normal sync covers a rolling window. Older transaction months need their own confirmed plan.
+    func refreshLedgerCarry(for month: String) async {
+        guard Finance.validMonth(month), let grant = session, !isDemo, !isOffline, !deleting else { return }
+        if referenceMonthRange().contains(month), snapshot?.carriedOver(in: month) != nil || syncing { return }
+        let owner = grant.user.id
+        let captured = generation
+        let revision = referenceRevision[owner, default: 0]
+        do {
+            let plans = try await api.monthPlans(token: grant.token, from: month, to: month)
+            guard !Task.isCancelled, !deleting, accountWrites == 0,
+                  generation == captured, session?.user.id == owner, referenceRevision[owner, default: 0] == revision,
+                  plans.count <= 1, plans.allSatisfy({ $0.month == month && Finance.roundedKyat($0.carriedOver) != nil }) else { return }
+            try await local.cacheReferenceData(ownerID: owner, monthPlans: plans, monthRange: month...month)
+            try await reload(owner: owner)
+        } catch {
+            // Keep any last confirmed data. An unverified amount stays explicitly unknown in the ledger.
+        }
+    }
+
     private func refreshReferenceData(_ grant: AuthGrant) async throws {
         let revision = referenceRevision[grant.user.id, default: 0]
         let range = referenceMonthRange()

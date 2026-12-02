@@ -80,8 +80,9 @@ struct ScanView: View {
     private var showingCamera: Bool { (image == nil || retaking) && !scanning && !preparing }
     private var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
     private var photoPicker: some View {
-        PhotosPicker(selection: $picker, matching: .images) {
-            Label(store.text("Choose photo", "ဓာတ်ပုံရွေးမည်"), systemImage: "photo.on.rectangle")
+        let title = store.text("Choose photo", "ဓာတ်ပုံရွေးမည်")
+        return PhotosPicker(selection: $picker, matching: .images) {
+            Label(title, systemImage: "photo.on.rectangle")
                 .frame(minHeight: 44)
         }
         .accessibilityLabel(store.text("Choose a photo for AI", "ဖတ်ရန်ဓာတ်ပုံရွေးမည်"))

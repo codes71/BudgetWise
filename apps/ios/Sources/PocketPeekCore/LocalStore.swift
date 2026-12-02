@@ -15,6 +15,15 @@ public struct AccountSnapshot: Sendable {
     public var categories: [String]
     public var budgets: [Budget]
     public var monthPlans: [MonthPlan]
+    public var confirmedPlanRanges: [ClosedRange<String>]
+
+    /// A successful range query with no plan confirms zero carry. A cache miss alone proves nothing.
+    public func carriedOver(in month: String) -> Int64? {
+        if let plan = monthPlans.first(where: { $0.month == month }) {
+            return Finance.roundedKyat(plan.carriedOver)
+        }
+        return confirmedPlanRanges.contains(where: { $0.contains(month) }) ? 0 : nil
+    }
     public var pendingCount: Int
     public var deletionConfirmed: Bool
 }
@@ -38,6 +47,8 @@ private struct AccountData: Codable {
     var categories = Finance.builtInCategories
     var budgets: [Budget] = []
     var monthPlans: [MonthPlan] = []
+    // Optional so snapshots written by previous releases continue to decode.
+    var confirmedPlanRanges: [ClosedRange<String>]?
     var cursor: String?
     var deletionConfirmed = false
     var drafts: [String: Data] = [:]
@@ -60,7 +71,7 @@ public actor LocalStore {
         return AccountSnapshot(transactions: account.transactions.values.sorted {
             $0.transaction.date == $1.transaction.date ? $0.transaction.updatedAt > $1.transaction.updatedAt : $0.transaction.date > $1.transaction.date
         }, categories: account.categories, budgets: account.budgets, monthPlans: account.monthPlans,
-                               pendingCount: account.outbox.count, deletionConfirmed: account.deletionConfirmed)
+                               confirmedPlanRanges: account.confirmedPlanRanges ?? [], pendingCount: account.outbox.count, deletionConfirmed: account.deletionConfirmed)
     }
     @discardableResult public func add(ownerID: String, inputs: [TransactionInput]) throws -> [String] {
         try inputs.forEach(Finance.validate)
@@ -166,7 +177,16 @@ public actor LocalStore {
             if let categories, !categories.isEmpty { account.categories = categories }
             if let budgets { account.budgets = budgets }
             if let monthPlans {
-                if let monthRange { account.monthPlans.removeAll { monthRange.contains($0.month) } }
+                if let monthRange {
+                    account.monthPlans.removeAll { monthRange.contains($0.month) }
+                    var union = monthRange
+                    let disjoint = (account.confirmedPlanRanges ?? []).filter { range in
+                        guard range.overlaps(monthRange) else { return true }
+                        union = min(union.lowerBound, range.lowerBound)...max(union.upperBound, range.upperBound)
+                        return false
+                    }
+                    account.confirmedPlanRanges = disjoint + [union]
+                }
                 var plans = Dictionary(uniqueKeysWithValues: account.monthPlans.map { ($0.month, $0) })
                 for plan in monthPlans { plans[plan.month] = plan }; account.monthPlans = plans.values.sorted { $0.month < $1.month }
             }

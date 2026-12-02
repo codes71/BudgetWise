@@ -335,6 +335,25 @@ final class CoreTests: XCTestCase {
         do { try await store.completeEndCheck(ownerID: "A", plan: MonthPlan(month: "2026-10", newMoney: 1000, carriedOver: 0), adjustment: adjustment, intentKey: "intent"); XCTFail() } catch {}
         let snapshot = await store.snapshot(ownerID: "A"); XCTAssertTrue(snapshot.transactions.isEmpty)
     }
+    func testHistoricalCarryRequiresConfirmedPlanCoverageForTheSelectedOwnerAndMonth() async throws {
+        let root = directory()
+        let store = try LocalStore(directory: root)
+        try await store.cacheReferenceData(ownerID: "A", monthPlans: [], monthRange: "2025-12"..."2027-11")
+        var snapshot = await store.snapshot(ownerID: "A")
+        XCTAssertNil(snapshot.carriedOver(in: "2024-06"))
+        XCTAssertEqual(snapshot.carriedOver(in: "2026-12"), 0)
+        let historical = MonthPlan(month: "2024-06", newMoney: 0, carriedOver: 84_000)
+        try await store.cacheReferenceData(ownerID: "A", monthPlans: [historical], monthRange: "2024-06"..."2024-06")
+        try await store.cacheReferenceData(ownerID: "A", monthPlans: [], monthRange: "2024-07"..."2024-07")
+        let reopened = try LocalStore(directory: root)
+        snapshot = await reopened.snapshot(ownerID: "A")
+        XCTAssertEqual(snapshot.carriedOver(in: "2024-06"), 84_000)
+        XCTAssertEqual(snapshot.carriedOver(in: "2024-07"), 0)
+        XCTAssertNil(snapshot.carriedOver(in: "2024-05"))
+        let anotherOwner = await reopened.snapshot(ownerID: "B")
+        XCTAssertNil(anotherOwner.carriedOver(in: "2024-06"))
+    }
+
     func testReferenceRangeRefreshRemovesAbsentMonthsAndKeepsOtherRanges() async throws {
         let store = try LocalStore(directory: directory())
         try await store.cacheReferenceData(ownerID: "A", monthPlans: [MonthPlan(month: "2026-01", newMoney: 1000, carriedOver: 0), MonthPlan(month: "2026-11", newMoney: 2000, carriedOver: 0)])
