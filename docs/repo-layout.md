@@ -25,6 +25,7 @@ The repository-layout history below was written 2026-10-29 on branch `chore/mono
 ```
 .github/workflows/  one pipeline per deployment (see "CI" below)
 apps/web/           Next.js web app and the /api/v1 mobile API, deployed on Vercel
+apps/ios/           SwiftUI iPhone and iPad app, local Swift core package and native voice integration
 apps/android/       Android Gradle project: app, core/data, nlu, feature/voice, asr, asr-demo
 brand/              approved logo/icon sources; render.py writes web/store exports only
 docs/               plans, specs and this file
@@ -131,6 +132,7 @@ following commits fix what the move broke:
 |---|---|---|
 | web-ci.yml | PRs and pushes to master touching `apps/web/**` | Node LTS, `npm ci`, lint once an ESLint config exists, `vitest run`, `next build` |
 | web-deploy.yml | push to master (production), PRs (preview), manual | Vercel CLI `pull`, `build`, `deploy --prebuilt` from the repo root |
+| ios-ci.yml | iOS source or workflow changes | Generated project check, core tests, decoder and download tests, unsigned simulator build |
 | android-ci.yml | PRs and pushes to master touching `apps/android/**` | JDK 17, Gradle cache, unit tests for :app, :core:data, :nlu, :feature:voice, `:app:assembleDebug`, lint |
 | android-release.yml | explicit approved manual dispatch only | exact-SHA Android checks, signed verified AAB, automatic internal publication and independent version/hash readback |
 | android-friends-release.yml | manual only | signed friends APK, verified release descriptor and artifact; no publishing or master writes |

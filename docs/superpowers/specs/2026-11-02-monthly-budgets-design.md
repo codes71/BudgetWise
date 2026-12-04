@@ -79,6 +79,8 @@ MonthPlanDto = { "month": "2026-11", "newMoney": 2000000, "carriedOver": 280000,
 
 `PUT /api/v1/budget-months/{month}` body `{ "newMoney": int, "carriedOver": int, "shares": [{ "category", "limit" }] }`
 (at most 50 shares). Creates or replaces the plan, keeps an existing endCheck and createdAt. `200 { "month": MonthPlanDto }`.
+With `If-None-Match: *`, the request creates a plan only if the month has none. An existing plan yields
+`412 plan_already_exists`.
 Errors: 400 `invalid_month`, 422 `validation_failed` / `split_over_total` / `unknown_category`.
 
 `PUT /api/v1/budget-months/{month}/end-check` body `{ "onHand": int >= 0 }`. `200 { "month": MonthPlanDto }`.

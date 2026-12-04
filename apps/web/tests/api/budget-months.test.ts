@@ -57,8 +57,11 @@ const plan = (over: Record<string, unknown> = {}) => ({
 });
 const list = (token: string | undefined, query: string) =>
   GET(req("GET", `/api/v1/budget-months${query}`, { token }));
-const put = (token: string | undefined, month: string, body: unknown) =>
-  PUT_PLAN(req("PUT", `/api/v1/budget-months/${month}`, { token, body }), { params: Promise.resolve({ month }) });
+const put = (token: string | undefined, month: string, body: unknown, createOnly = false) => {
+  const request = req("PUT", `/api/v1/budget-months/${month}`, { token, body });
+  if (createOnly) request.headers.set("If-None-Match", "*");
+  return PUT_PLAN(request, { params: Promise.resolve({ month }) });
+};
 const endCheck = (token: string | undefined, month: string, body: unknown) =>
   PUT_END_CHECK(req("PUT", `/api/v1/budget-months/${month}/end-check`, { token, body }), {
     params: Promise.resolve({ month }),
@@ -114,6 +117,20 @@ describe("PUT /api/v1/budget-months/{month}", () => {
     expect(stored.month).toBe(lastMonth);
     expect(stored.createdAt).toBeInstanceOf(Date);
     expect(stored.shares).toEqual(body.month.shares);
+  });
+
+  it("allows only one concurrent create-only request for a month", async () => {
+    const inputs = [
+      plan({ newMoney: 100, carriedOver: 0, shares: [{ category: "Food", limit: 50 }] }),
+      plan({ newMoney: 200, carriedOver: 0, shares: [{ category: "Transport", limit: 150 }] }),
+    ];
+    const responses = await Promise.all(inputs.map((input) => put(tokenA, lastMonth, input, true)));
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 412]);
+    expect(await errorCode(responses.find((response) => response.status === 412)!)).toBe("plan_already_exists");
+
+    const winner = inputs[responses.findIndex((response) => response.status === 200)];
+    const stored = await testDb().collection("budgetMonths").findOne({ _id: scopedId(userA, lastMonth), userId: userA });
+    expect(stored).toMatchObject(winner);
   });
 
   it("keeps the shares in the order sent and drops unknown fields", async () => {
