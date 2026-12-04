@@ -61,6 +61,14 @@ final class CoreTests: XCTestCase {
     }
     private func client(_ mock: MockTransport) -> APIClient { APIClient(baseURL: URL(string: "https://example.com/api/v1/")!, transport: mock) }
 
+    private func rejectCreate(_ entry: TransactionInput, store: LocalStore) async throws {
+        try await store.add(ownerID: "A", inputs: [entry])
+        let rejected = reply(#"{"error":{"code":"validation_failed","message":"Invalid request"}}"#, status: 422)
+        let mock = MockTransport([rejected, try pulled([])])
+        let report = try await SyncEngine(store: store, api: client(mock)).sync(ownerID: "A", token: "token")
+        XCTAssertEqual(report.failed, 1)
+    }
+
     func testReferenceSyncUsesOneAuthenticatedRequest() async throws {
         let reply = Data(#"{"categories":["Food"],"budgets":[],"months":[]}"#.utf8)
         let mock = MockTransport([.init(status: 200, data: reply)])
@@ -207,6 +215,87 @@ final class CoreTests: XCTestCase {
         let snapshot = await store.snapshot(ownerID: "A"); XCTAssertFalse(snapshot.transactions[0].deleted); XCTAssertEqual(snapshot.pendingCount, 1)
         let operation = try await store.claimNext(ownerID: "A"); XCTAssertEqual(operation?.kind, .create)
     }
+    func testDiscardRejectedCreateBeforeLaterEntriesSync() async throws {
+        let root = directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LocalStore(directory: root)
+        let rejected = input("Rejected")
+        var newer = input("Newer")
+        newer.clientId = rejected.clientId
+        let synced = row(newer)
+        try await rejectCreate(rejected, store: store)
+        try await store.delete(ownerID: "A", clientIDs: [rejected.clientId])
+        try await store.add(ownerID: "A", inputs: [newer])
+
+        let reopened = try LocalStore(directory: root)
+        let mock = MockTransport([try saved(synced), try pulled([synced])])
+        _ = try await SyncEngine(store: reopened, api: client(mock)).sync(ownerID: "A", token: "token")
+        let requests = await mock.allRequests()
+        XCTAssertEqual(requests.map(\.httpMethod), ["POST", "GET"])
+        let snapshot = await reopened.snapshot(ownerID: "A")
+        XCTAssertEqual(snapshot.pendingCount, 0)
+        XCTAssertEqual(snapshot.transactions.map(\.transaction), [synced])
+    }
+
+    func testUndoDiscardOfRejectedCreateRestoresFailureWithoutReposting() async throws {
+        let root = directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LocalStore(directory: root)
+        let rejected = input()
+        try await rejectCreate(rejected, store: store)
+        let before = await store.snapshot(ownerID: "A")
+        try await store.delete(ownerID: "A", clientIDs: [rejected.clientId])
+        try await store.undoDelete(ownerID: "A", clientIDs: [rejected.clientId])
+
+        let after = await store.snapshot(ownerID: "A")
+        XCTAssertEqual(after.transactions, before.transactions)
+        XCTAssertEqual(after.transactions.first?.state, .failed)
+        XCTAssertEqual(after.pendingCount, 0)
+    }
+
+    func testPreviouslyBlockedDeleteRecoversOnlyWithPersistedRejectionEvidence() async throws {
+        for hasEvidence in [true, false] {
+            let root = directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let store = try LocalStore(directory: root)
+            let rejected = input("Rejected")
+            try await rejectCreate(rejected, store: store)
+            try await store.delete(ownerID: "A", clientIDs: [rejected.clientId])
+            let file = root.appendingPathComponent("accounts.json")
+            var disk = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+            var accounts = try XCTUnwrap(disk["accounts"] as? [String: [String: Any]])
+            var account = try XCTUnwrap(accounts["A"])
+            var outbox = try XCTUnwrap(account["outbox"] as? [[String: Any]])
+            XCTAssertEqual(outbox.count, 1)
+            outbox[0].removeValue(forKey: "rejectedLocalCreate")
+            outbox[0]["sent"] = true
+            account["outbox"] = outbox
+            if !hasEvidence {
+                var transactions = try XCTUnwrap(account["transactions"] as? [String: [String: Any]])
+                transactions[rejected.clientId]?.removeValue(forKey: "failureMessage")
+                account["transactions"] = transactions
+            }
+            accounts["A"] = account
+            disk["accounts"] = accounts
+            try JSONSerialization.data(withJSONObject: disk).write(to: file, options: .atomic)
+
+            let reopened = try LocalStore(directory: root)
+            let mock = MockTransport([try pulled([])])
+            let sync = SyncEngine(store: reopened, api: client(mock))
+            if hasEvidence {
+                _ = try await sync.sync(ownerID: "A", token: "token")
+            } else {
+                do { _ = try await sync.sync(ownerID: "A", token: "token"); XCTFail("An unproven delete must be retained") }
+                catch let error as APIError { XCTAssertEqual(error, .invalidResponse) }
+            }
+            let requests = await mock.allRequests()
+            XCTAssertEqual(requests.map(\.httpMethod), hasEvidence ? ["GET"] : [])
+            let snapshot = await reopened.snapshot(ownerID: "A")
+            XCTAssertEqual(snapshot.pendingCount, hasEvidence ? 0 : 1)
+            XCTAssertEqual(snapshot.transactions.count, hasEvidence ? 0 : 1)
+        }
+    }
+
     func testDeletionConfirmationSurvivesRestartAndBlocksOnlyOwner() async throws {
         let root = self.directory(); let persisted = try LocalStore(directory: root)
         try await persisted.add(ownerID: "A", inputs: [input()]); try await persisted.add(ownerID: "B", inputs: [input()])

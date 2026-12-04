@@ -1,11 +1,7 @@
 import SwiftUI
 import PocketPeekCore
 
-/// 04 Get started, 05 First income. Shown while `store.needsOnboarding` is true (right after registering).
-///
-/// Step 1 sets the language and the digits and offers the Burmese voice download. Step 2 saves ONE income
-/// entry dated today (`StartingIncome.save`), as the old onboarding did. Every way out, saving or skipping,
-/// clears `store.needsOnboarding`.
+/// Account setup resumes on the first-income screen if the active account has a draft.
 struct OnboardingFlow: View {
     /// The page the flow opens on. The debug gallery uses it to show one page directly.
     enum Page: Hashable { case getStarted, firstIncome }
@@ -16,6 +12,7 @@ struct OnboardingFlow: View {
     @State private var owner = ""
     /// Set when the draft's entry is already in the ledger (the app closed between saving and finishing).
     @State private var alreadySaved = false
+    @State private var finishing = false
 
     init(start: Page = .getStarted) {
         _path = State(initialValue: start == .firstIncome ? [.firstIncome] : [])
@@ -24,9 +21,10 @@ struct OnboardingFlow: View {
     var body: some View {
         NavigationStack(path: $path) {
             GetStartedScreen(onContinue: advance, onSkip: finish)
+                .disabled(finishing)
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: Page.self) { _ in
-                    FirstIncomeScreen(income: $income, owner: owner, onFinish: finish)
+                    FirstIncomeScreen(income: $income, owner: owner)
                 }
         }
         .task { restoreIncome() }
@@ -38,7 +36,16 @@ struct OnboardingFlow: View {
         if alreadySaved { finish() } else { path = [.firstIncome] }
     }
 
-    private func finish() { store.needsOnboarding = false }
+    private func finish() {
+        guard !finishing, let activeOwner = store.session?.user.id else { return }
+        guard owner.isEmpty || owner == activeOwner else { return }
+        finishing = true
+        Task {
+            defer { finishing = false }
+            do { try await store.finishOnboarding(owner: activeOwner) }
+            catch { if store.session?.user.id == activeOwner { store.error = error.localizedDescription } }
+        }
+    }
 
     private func restoreIncome() {
         guard owner.isEmpty, let id = store.session?.user.id else { return }
@@ -46,16 +53,18 @@ struct OnboardingFlow: View {
         guard let saved = store.loadDraft(StartingIncome.self, owner: id, key: StartingIncome.draftKey) else { return }
         if store.transactions.contains(where: { $0.clientId == saved.clientID }) {
             alreadySaved = true
-            store.clearDraft(owner: id, key: StartingIncome.draftKey)
+            finish()
         } else {
             income = saved
             // The old screen kept the amount as typed text; the keypad works on plain digits.
             income.amount = Keypad.normalized(saved.amount)
+            path = [.firstIncome]
         }
     }
 
     private func persist() {
-        guard !owner.isEmpty, owner == store.session?.user.id, !alreadySaved else { return }
+        guard store.needsOnboarding || store.isDemo, !owner.isEmpty, owner == store.session?.user.id,
+              !alreadySaved, !finishing else { return }
         store.saveDraft(income, owner: owner, key: StartingIncome.draftKey)
     }
 }

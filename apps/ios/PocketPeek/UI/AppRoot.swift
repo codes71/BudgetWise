@@ -64,7 +64,7 @@ struct AppRoot: View {
         if store.session == nil {
             AuthFlow().ppErrorBanner()
         } else if store.needsOnboarding {
-            OnboardingFlow().ppErrorBanner()
+            OnboardingFlow().id(store.session?.user.id).ppErrorBanner()
         } else {
             MainShell(router: router).id(store.session?.user.id)
         }

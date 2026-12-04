@@ -40,6 +40,7 @@ internal struct OutboxOperation: Codable, Sendable {
     var original: TransactionDTO?
     var remoteDeleted: Bool?
     var restoreOriginal: Bool?
+    var rejectedLocalCreate: Bool?
 }
 private struct AccountData: Codable {
     var transactions: [String: LocalTransaction] = [:]
@@ -151,12 +152,13 @@ public actor LocalStore {
             }
             for id in clientIDs {
                 let operation = account.outbox.first { $0.clientID == id && $0.kind == .delete }
+                let restoresFailedCreate = operation.map { Self.discardsRejectedCreate($0, account: account) } ?? false
                 account.outbox.removeAll { $0.clientID == id && $0.kind == .delete }
                 account.transactions[id]?.deleted = false
                 if let input = operation?.input {
                     account.outbox.append(OutboxOperation(kind: .create, clientID: id, input: input))
                     account.transactions[id]?.state = .pending
-                } else { account.transactions[id]?.state = .synced }
+                } else { account.transactions[id]?.state = restoresFailedCreate ? .failed : .synced }
             }
         }
     }
@@ -226,7 +228,10 @@ public actor LocalStore {
         let replacements = account.outbox.filter { $0.clientID == id && $0.kind == .replace }
         row.deleted = true; row.state = .pending; account.transactions[id] = row
         if row.transaction.id.hasPrefix("local:") {
-            if group == nil, replacements.isEmpty, let create, !create.sent {
+            if hasRejectedLocalCreate(id, account: account) {
+                account.outbox.append(OutboxOperation(kind: .delete, clientID: id, dependsOn: dependsOn,
+                                                      replacementGroup: group, rejectedLocalCreate: true))
+            } else if group == nil, replacements.isEmpty, let create, !create.sent {
                 // Keep the local input for Undo. Sync can acknowledge this delete without sending either request.
                 account.outbox.removeAll { $0.clientID == id }
                 account.outbox.append(OutboxOperation(kind: .delete, clientID: id, input: create.input))
@@ -238,6 +243,20 @@ public actor LocalStore {
             account.outbox.append(OutboxOperation(kind: .delete, clientID: id, serverID: row.transaction.id, dependsOn: dependsOn, replacementGroup: group))
         }
     }
+
+    private static func hasRejectedLocalCreate(_ id: String, account: AccountData) -> Bool {
+        guard let row = account.transactions[id], row.transaction.id == "local:" + id, row.failureMessage != nil else { return false }
+        return !account.outbox.contains { $0.clientID == id && ($0.kind == .create || $0.kind == .replace) }
+    }
+
+    private static func discardsRejectedCreate(_ operation: OutboxOperation, account: AccountData) -> Bool {
+        guard operation.kind == .delete, operation.serverID == nil, operation.input == nil else { return false }
+        // Older stores did not tag this delete. A local tombstone with a rejected create and no remaining create or
+        // replacement is sufficient evidence. An unknown server ID by itself does not make a deletion local-only.
+        return operation.rejectedLocalCreate == true || (account.transactions[operation.clientID]?.deleted == true &&
+            hasRejectedLocalCreate(operation.clientID, account: account))
+    }
+
     private func update<T>(_ ownerID: String, allowDeleted: Bool = false, _ body: (inout AccountData) throws -> T) throws -> T {
         guard !ownerID.isEmpty else { throw ValidationError.invalidText }
         var copy = disk; var account = copy.accounts[ownerID] ?? AccountData()
@@ -256,9 +275,13 @@ public actor LocalStore {
             guard let index = account.outbox.firstIndex(where: { operation in
                 operation.dependsOn.allSatisfy { dependency in !account.outbox.contains { $0.id == dependency } }
             }) else { return nil }
-            if account.outbox[index].kind == .delete, account.outbox[index].serverID == nil,
-               let row = account.transactions[account.outbox[index].clientID], !row.transaction.id.hasPrefix("local:") {
-                account.outbox[index].serverID = row.transaction.id
+            let operation = account.outbox[index]
+            if operation.kind == .delete, operation.serverID == nil {
+                if let row = account.transactions[operation.clientID], !row.transaction.id.hasPrefix("local:") {
+                    account.outbox[index].serverID = row.transaction.id
+                } else if Self.discardsRejectedCreate(operation, account: account) {
+                    account.outbox[index].rejectedLocalCreate = true
+                }
             }
             account.outbox[index].sent = true; return account.outbox[index]
         }
@@ -339,8 +362,9 @@ public actor LocalStore {
     private static func restoreOriginalDeletes(group: String, account: inout AccountData) {
         let originals = account.outbox.filter { $0.kind == .delete && $0.replacementGroup == group }
         for original in originals {
+            let restoresFailedCreate = discardsRejectedCreate(original, account: account)
             account.transactions[original.clientID]?.deleted = false
-            account.transactions[original.clientID]?.state = .synced
+            account.transactions[original.clientID]?.state = restoresFailedCreate ? .failed : .synced
         }
         account.outbox.removeAll { $0.kind == .delete && $0.replacementGroup == group }
     }

@@ -9,7 +9,6 @@ struct FirstIncomeScreen: View {
     @Binding var income: StartingIncome
     /// The account the flow started with. Saving stops if the session changed underneath.
     let owner: String
-    let onFinish: () -> Void
     @State private var saving = false
     @State private var saved = false
     @State private var problem: String?
@@ -92,7 +91,7 @@ struct FirstIncomeScreen: View {
             HStack(spacing: PP.Space.s) {
                 IconCircleButton(.back, label: store.text("Back", "နောက်သို့")) { dismiss() }
                 Spacer(minLength: PP.Space.s)
-                TextButton(store.text("Skip", "ကျော်မည်"), action: onFinish)
+                TextButton(store.text("Skip", "ကျော်မည်")) { finish(with: nil) }
                     .padding(.trailing, 4)
                     .accessibilityIdentifier("income-skip")
             }
@@ -205,17 +204,20 @@ struct FirstIncomeScreen: View {
     }
 
     private func save() {
-        guard canSave, owner == store.session?.user.id else { return }
+        guard canSave else { return }
+        finish(with: income)
+    }
+
+    private func finish(with entry: StartingIncome?) {
+        guard !saving, !saved, owner == store.session?.user.id else { return }
         saving = true
         problem = nil
-        let entry = income
         Task {
             defer { saving = false }
             do {
-                try await entry.save(owner: owner, store: store)
-                guard owner == store.session?.user.id else { return }
+                if let entry { try await entry.save(owner: owner, store: store) }
+                try await store.finishOnboarding(owner: owner)
                 saved = true
-                onFinish()
             } catch { problem = error.localizedDescription }
         }
     }
@@ -237,6 +239,6 @@ struct FirstIncomeScreen: View {
 
 #Preview {
     NavigationStack {
-        FirstIncomeScreen(income: .constant(StartingIncome(amount: "1250000")), owner: "preview", onFinish: {})
+        FirstIncomeScreen(income: .constant(StartingIncome(amount: "1250000")), owner: "preview")
     }
 }

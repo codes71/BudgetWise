@@ -48,8 +48,8 @@ struct PlanEditorSheet: View {
     @State private var baseline = MonthPlanInput(newMoney: 0, carriedOver: 0)
     @State private var loading = false
     @State private var loaded = false
-    @State private var creating = false
-    @State private var planAppeared = false
+    @State private var baselinePlan: MonthPlan?
+    @State private var planChanged = false
     @State private var editedTotal = false
     @State private var saving = false
     @State private var problem: String?
@@ -91,7 +91,7 @@ struct PlanEditorSheet: View {
     }
 
     private var valid: Bool { (try? Finance.validate(input)) != nil }
-    private var canSave: Bool { loaded && valid && !saving && !planAppeared }
+    private var canSave: Bool { loaded && valid && !saving && !planChanged }
     private var dirty: Bool { loaded && input != baseline }
 
     private var duplicates: Set<String> {
@@ -424,8 +424,7 @@ struct PlanEditorSheet: View {
         defer { loading = false }
         let plan: MonthPlan?
         do {
-            if let existing { plan = existing }
-            else { plan = try await store.refreshMonthPlan(for: month) }
+            plan = try await store.refreshMonthPlan(for: month)
         } catch is CancellationError {
             return
         } catch {
@@ -436,7 +435,7 @@ struct PlanEditorSheet: View {
             return
         }
         guard !Task.isCancelled, owner == store.session?.user.id else { return }
-        creating = plan == nil
+        baselinePlan = plan
         loaded = true
         if let plan {
             newMoney = Finance.roundedKyat(plan.newMoney) ?? 0
@@ -477,16 +476,25 @@ struct PlanEditorSheet: View {
     private func save() {
         guard canSave, let owner, owner == store.session?.user.id else { return }
         let plan = input
+        let creating = baselinePlan == nil
         saving = true
         problem = nil
         Task {
             guard store.session?.user.id == owner else { return }
             do {
+                if let baselinePlan, try await store.refreshMonthPlan(for: month) != baselinePlan {
+                    planChanged = true
+                    problem = store.text("This plan changed. Close this draft to open the saved plan.",
+                                         "အစီအစဉ် ပြောင်းလဲသွားပါပြီ။ သိမ်းထားတဲ့ အစီအစဉ်ကို ဖွင့်ဖို့ ဒီမူကြမ်းကို ပိတ်ပါ။")
+                    saving = false
+                    return
+                }
+                guard store.session?.user.id == owner else { return }
                 try await store.savePlan(month: month, newMoney: plan.newMoney, carriedOver: plan.carriedOver,
                                          shares: plan.shares, creating: creating)
                 dismiss()
             } catch let error as APIError where creating && error.statusCode == 412 {
-                planAppeared = true
+                planChanged = true
                 problem = store.text("A plan already exists for this month. Close this draft to open the saved plan.",
                                      "ဒီလအတွက် အစီအစဉ် ရှိပြီးသားပါ။ သိမ်းထားတဲ့ အစီအစဉ်ကို ဖွင့်ဖို့ ဒီမူကြမ်းကို ပိတ်ပါ။")
                 saving = false

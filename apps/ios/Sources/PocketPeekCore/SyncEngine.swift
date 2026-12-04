@@ -28,7 +28,7 @@ public actor SyncEngine {
                     if let id = operation.serverID {
                         do { try await api.deleteTransaction(token: token, id: id) }
                         catch let error as APIError where error.statusCode == 404 { /* Already deleted. */ }
-                    } else if operation.input == nil { throw APIError.invalidResponse }
+                    } else if operation.input == nil && operation.rejectedLocalCreate != true { throw APIError.invalidResponse }
                     try await store.acknowledgeDelete(ownerID: ownerID, operation: operation)
                 case .replace:
                     guard let input = operation.input, let serverID = operation.serverID else { throw APIError.invalidResponse }

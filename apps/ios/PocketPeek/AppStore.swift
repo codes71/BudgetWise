@@ -15,7 +15,7 @@ final class AppStore: ObservableObject {
     @Published var signingIn = false
     @Published var deleting = false
     @Published var ready = false
-    @Published var needsOnboarding = false
+    @Published private(set) var needsOnboarding = false
     @Published var requiresSignIn = false
     @Published var error: String?
     @Published var notice: String?
@@ -39,6 +39,7 @@ final class AppStore: ObservableObject {
     private var undoOwner: String?
     private var undoTask: Task<Void, Never>?
     private let root: URL
+    private static let pendingOnboardingKey = "onboarding-pending"
     @Published private(set) var canUndo = false
     #if DEBUG
     let isDemo = ProcessInfo.processInfo.arguments.contains("-demo")
@@ -124,27 +125,53 @@ final class AppStore: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
     func authenticate(email: String, password: String, name: String?, registering: Bool) async throws {
+        try await authenticate(email: email, password: password, name: name, registering: registering, expectedOwner: nil)
+    }
+
+    func reauthenticate(owner: String, password: String) async throws {
+        guard let user = session?.user, user.id == owner else { throw reauthenticationAccountError() }
+        try await authenticate(email: user.email, password: password, name: nil, registering: false, expectedOwner: owner)
+    }
+
+    private func reauthenticationAccountError() -> APIError {
+        .server(status: 0, code: "wrong_reauthentication_account",
+                message: text("Sign in again with the account shown.", "ပြထားသည့် အကောင့်ဖြင့် ပြန်ဝင်ပါ။"), retryAfter: nil)
+    }
+
+    private func authenticate(email: String, password: String, name: String?, registering: Bool, expectedOwner: String?) async throws {
         guard !isDemo else { throw APIError.server(status: 0, code: "demo_only", message: "Close demo mode before signing into a real account.", retryAfter: nil) }
         guard !signingIn, !deleting else { throw ValidationError.busy }
         signingIn = true; defer { signingIn = false }
+        let captured = generation
         let grant = try await (registering ? api.register(email: email, password: password, fullName: name ?? "") : api.login(email: email, password: password))
-        guard !(await local.snapshot(ownerID: grant.user.id)).deletionConfirmed else { throw ValidationError.accountDeleted }
+        guard !(await local.snapshot(ownerID: expectedOwner ?? grant.user.id)).deletionConfirmed else { throw ValidationError.accountDeleted }
+        if let expectedOwner {
+            guard captured == generation, session?.user.id == expectedOwner, grant.user.id == expectedOwner else {
+                throw reauthenticationAccountError()
+            }
+        }
+        if registering {
+            try await local.saveDraft(ownerID: grant.user.id, key: Self.pendingOnboardingKey, data: Data([1]))
+        }
+        guard !deleting else { throw ValidationError.busy }
         var updated = accounts.filter { $0.user.id != grant.user.id }; updated.append(grant)
         try KeychainVault.write(updated, key: "accounts")
         accounts = updated
         try await activate(grant)
-        if session?.user.id == grant.user.id { needsOnboarding = registering }
     }
+
     func activate(_ grant: AuthGrant) async throws {
         guard !deleting else { throw ValidationError.busy }
         generation += 1
         let captured = generation
         let previousOwner = session?.user.id
+        let onboardingPending = await local.draft(ownerID: grant.user.id, key: Self.pendingOnboardingKey) != nil
         let state = await local.snapshot(ownerID: grant.user.id)
         guard captured == generation, !deleting else { throw ValidationError.busy }
         guard !state.deletionConfirmed else { try await finishDeletion(grant.user.id); throw ValidationError.accountDeleted }
         voice.cancel(); undoTask?.cancel(); canUndo = false
-        session = grant; snapshot = nil; error = nil; requiresSignIn = false
+        session = grant; snapshot = state; error = nil; requiresSignIn = false
+        needsOnboarding = onboardingPending
         UserDefaults.standard.set(grant.user.id, forKey: "activeAccount")
         remindersEnabled = UserDefaults.standard.bool(forKey: "reminders." + grant.user.id)
         try await reload(owner: grant.user.id)
@@ -153,8 +180,16 @@ final class AppStore: ObservableObject {
         if let month = reminders.takePendingMonth(ownerID: grant.user.id) { reminderMonth = month }
         Task { await sync(automatic: true) }
     }
+
+    func finishOnboarding(owner: String) async throws {
+        guard !deleting, session?.user.id == owner else { throw ValidationError.accountDeleted }
+        try await local.saveDraft(ownerID: owner, key: Self.pendingOnboardingKey, data: nil)
+        clearDraft(owner: owner, key: StartingIncome.draftKey)
+        if session?.user.id == owner { needsOnboarding = false }
+    }
+
     func signOut() async {
-        if isDemo { generation += 1; voice.cancel(); session = nil; snapshot = nil; return }
+        if isDemo { generation += 1; voice.cancel(); session = nil; snapshot = nil; needsOnboarding = false; return }
         guard !deleting, let owner = session?.user.id else { return }
         let captured = generation
         do {
@@ -167,7 +202,7 @@ final class AppStore: ObservableObject {
             let remaining = accounts.filter { $0.user.id != owner }
             try KeychainVault.write(remaining, key: "accounts")
             accounts = remaining
-            generation += 1; voice.cancel(); session = nil; snapshot = nil; canUndo = false
+            generation += 1; voice.cancel(); session = nil; snapshot = nil; canUndo = false; needsOnboarding = false
             undoTask?.cancel(); undoRows = []; undoOwner = nil
             UserDefaults.standard.removeObject(forKey: "activeAccount")
             await reminders.cancel(ownerID: owner)
@@ -243,18 +278,25 @@ final class AppStore: ObservableObject {
         let owner = grant.user.id
         let captured = generation
         let revision = referenceRevision[owner, default: 0]
-        let plans = try await api.monthPlans(token: grant.token, from: month, to: month)
+        let plan = try await lookupMonthPlan(month, token: grant.token)
         try Task.checkCancellation()
         guard !deleting, generation == captured, session?.user.id == owner else { throw CancellationError() }
         guard accountWrites == 0, referenceRevision[owner, default: 0] == revision else { throw ValidationError.busy }
-        guard plans.count <= 1, plans.allSatisfy({ $0.month == month && Finance.roundedKyat($0.carriedOver) != nil }) else {
-            throw APIError.invalidResponse
-        }
+        let plans = plan.map { [$0] } ?? []
         try await local.cacheReferenceData(ownerID: owner, monthPlans: plans, monthRange: month...month)
+        try await recoverEndChecks(owner: owner, plans: plans)
         try await reload(owner: owner)
         try Task.checkCancellation()
         guard generation == captured else { throw CancellationError() }
         guard accountWrites == 0, referenceRevision[owner, default: 0] == revision else { throw ValidationError.busy }
+        return plan
+    }
+
+    private func lookupMonthPlan(_ month: String, token: String) async throws -> MonthPlan? {
+        let plans = try await api.monthPlans(token: token, from: month, to: month)
+        guard plans.count <= 1, plans.allSatisfy({ $0.month == month && Finance.roundedKyat($0.carriedOver) != nil }) else {
+            throw APIError.invalidResponse
+        }
         return plans.first
     }
 
@@ -266,6 +308,17 @@ final class AppStore: ObservableObject {
         try await local.cacheReferenceData(ownerID: grant.user.id, categories: reference.categories,
                                            budgets: reference.budgets, monthPlans: reference.months, monthRange: range)
         try await recoverEndChecks(owner: grant.user.id, plans: reference.months)
+
+        let historicalMonths = await local.snapshot(ownerID: grant.user.id).monthPlans.map(\.month)
+        for month in historicalMonths where !range.contains(month) {
+            guard await local.draft(ownerID: grant.user.id, key: "end-check-" + month) != nil else { continue }
+            try Task.checkCancellation()
+            guard session?.user.id == grant.user.id, referenceRevision[grant.user.id, default: 0] == revision else { return }
+            guard let plan = try? await lookupMonthPlan(month, token: grant.token) else { continue }
+            try Task.checkCancellation()
+            guard session?.user.id == grant.user.id, referenceRevision[grant.user.id, default: 0] == revision else { return }
+            try await recoverEndChecks(owner: grant.user.id, plans: [plan])
+        }
     }
     private func reload(owner: String) async throws {
         let state = await local.snapshot(ownerID: owner)
@@ -347,25 +400,72 @@ final class AppStore: ObservableObject {
     }
     func endCheck(month: String, onHand: Int64, recordMissing: Bool) async throws {
         guard !deleting, let grant = session, month < Finance.month() else { throw ValidationError.invalidDate }
-        accountWrites += 1; referenceRevision[grant.user.id, default: 0] += 1
-        defer { accountWrites -= 1; referenceRevision[grant.user.id, default: 0] += 1 }
+        guard accountWrites == 0 else { throw ValidationError.busy }
+        let owner = grant.user.id
+        let captured = generation
+        let key = "end-check-" + month
+        accountWrites += 1; referenceRevision[owner, default: 0] += 1
+        defer { accountWrites -= 1; referenceRevision[owner, default: 0] += 1 }
+        let previous = try await loadEndCheckIntent(owner: owner, key: key)
         try await refreshRequired()
-        guard session?.user.id == grant.user.id, pendingCount == 0, let plan = monthPlans.first(where: { $0.month == month }) else { throw ValidationError.busy }
+        guard !deleting, generation == captured, session?.user.id == owner else { throw ValidationError.accountDeleted }
+        guard pendingCount == 0 else { throw ValidationError.busy }
+
+        if let previous {
+            if let pending = try await loadEndCheckIntent(owner: owner, key: key) {
+                guard let remote = try await lookupMonthPlan(month, token: grant.token) else { throw APIError.invalidResponse }
+                guard !deleting, generation == captured, session?.user.id == owner else { throw ValidationError.accountDeleted }
+                if pending.isConfirmed(by: remote) {
+                    try await local.completeEndCheck(ownerID: owner, plan: remote, adjustment: pending.adjustment, intentKey: key)
+                } else {
+                    guard pending.canRetry(against: remote), pending.matches(onHand: onHand, recordMissing: recordMissing) else {
+                        throw APIError.server(status: 409, code: "end_check_pending",
+                            message: text("An earlier month-end check for \(money(pending.onHand)) is still pending. Refresh before saving again.",
+                                          "\(money(pending.onHand)) ဖြင့် စစ်ထားသော လကုန်စာရင်းကို အတည်မပြုရသေးပါ။ မသိမ်းမီ ပြန်ယူပါ။"), retryAfter: nil)
+                    }
+                    try await sendEndCheck(pending, month: month, grant: grant, key: key)
+                }
+            }
+            try await finishSavingEndCheck(owner: owner)
+            guard previous.matches(onHand: onHand, recordMissing: recordMissing) else {
+                throw APIError.server(status: 409, code: "end_check_recovered",
+                    message: text("Your earlier month-end check was recovered. Review the updated amounts before saving again.",
+                                  "အရင် လကုန်စာရင်းစစ်ချက်ကို ပြန်ယူပြီးပါပြီ။ မသိမ်းမီ မွမ်းမံထားသော ပမာဏများကို စစ်ကြည့်ပါ။"), retryAfter: nil)
+            }
+            return
+        }
+
+        let plan: MonthPlan?
+        if referenceMonthRange().contains(month) {
+            plan = monthPlans.first { $0.month == month }
+        } else {
+            plan = try await lookupMonthPlan(month, token: grant.token)
+            guard !deleting, generation == captured, session?.user.id == owner else { throw ValidationError.accountDeleted }
+        }
+        guard let plan else { throw ValidationError.busy }
         let spent = amount(transactions.filter { $0.date.hasPrefix(month) }, type: .expense)
         let total = Finance.roundedKyat(plan.total) ?? 0
         let missing = total - spent - onHand
         let adjustment = recordMissing && missing > 0 ? TransactionInput(type: .expense, amount: missing, category: "Other", description: text("Month-end spending adjustment", "လကုန် အသုံးစရိတ်ညှိခြင်း"), date: monthEnd(month), source: .manual) : nil
-        let key = "end-check-" + month
-        let intent = MonthEndIntent(onHand: onHand, startedAt: Finance.timestamp(), adjustment: adjustment, confirmed: false)
-        try await local.saveDraft(ownerID: grant.user.id, key: key, data: try JSONEncoder().encode(intent))
+        let intent = MonthEndIntent(onHand: onHand, startedAt: Finance.timestamp(), adjustment: adjustment, confirmed: false,
+                                    baseline: .init(checkedAt: plan.endCheck?.checkedAt), recordMissing: recordMissing)
+        try await local.saveDraft(ownerID: owner, key: key, data: try JSONEncoder().encode(intent))
+        try await sendEndCheck(intent, month: month, grant: grant, key: key)
+        try await finishSavingEndCheck(owner: owner)
+    }
+
+    private func sendEndCheck(_ intent: MonthEndIntent, month: String, grant: AuthGrant, key: String) async throws {
         // No gap entry exists until the server confirms the check. A fixed UUID makes recovery idempotent.
-        let result = try await api.saveEndCheck(token: grant.token, month: month, onHand: onHand)
-        guard result.month == month, Finance.roundedKyat(result.endCheck?.onHand ?? -1) == onHand else { throw APIError.invalidResponse }
+        let result = try await api.saveEndCheck(token: grant.token, month: month, onHand: intent.onHand)
+        guard result.month == month, Finance.roundedKyat(result.endCheck?.onHand ?? -1) == intent.onHand else { throw APIError.invalidResponse }
         var confirmed = intent; confirmed.confirmed = true
         try await local.saveDraft(ownerID: grant.user.id, key: key, data: try JSONEncoder().encode(confirmed))
-        try await local.completeEndCheck(ownerID: grant.user.id, plan: result, adjustment: adjustment, intentKey: key)
-        try await reload(owner: grant.user.id)
-        if session?.user.id == grant.user.id, remindersEnabled { await reminders.schedule(ownerID: grant.user.id, months: monthPlans, language: language) }
+        try await local.completeEndCheck(ownerID: grant.user.id, plan: result, adjustment: intent.adjustment, intentKey: key)
+    }
+
+    private func finishSavingEndCheck(owner: String) async throws {
+        try await reload(owner: owner)
+        if session?.user.id == owner, remindersEnabled { await reminders.schedule(ownerID: owner, months: monthPlans, language: language) }
         Task { await sync(automatic: true) }
     }
     func deleteAccount(password: String) async throws {
@@ -425,19 +525,53 @@ final class AppStore: ObservableObject {
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
     }
     private struct MonthEndIntent: Codable {
+        struct Baseline: Codable { let checkedAt: String? }
+
         var onHand: Int64
         var startedAt: String
         var adjustment: TransactionInput?
         var confirmed: Bool
+        var baseline: Baseline?
+        var recordMissing: Bool?
+
+        func matches(onHand: Int64, recordMissing: Bool) -> Bool {
+            guard self.onHand == onHand else { return false }
+            if let recordedChoice = self.recordMissing { return recordedChoice == recordMissing }
+            return adjustment == nil || recordMissing
+        }
+
+        func isConfirmed(by plan: MonthPlan) -> Bool {
+            guard let check = plan.endCheck, let checked = Finance.parseTimestamp(check.checkedAt) else { return false }
+            if confirmed { return true }
+            guard Finance.roundedKyat(check.onHand) == onHand else { return false }
+            if let baseline {
+                guard let previousCheck = baseline.checkedAt else { return true }
+                return Finance.parseTimestamp(previousCheck).map { checked > $0 } ?? false
+            }
+            return Finance.parseTimestamp(startedAt).map { checked >= $0 } ?? false
+        }
+
+        func canRetry(against plan: MonthPlan) -> Bool {
+            guard !confirmed else { return false }
+            if let baseline { return plan.endCheck?.checkedAt == baseline.checkedAt }
+            guard let check = plan.endCheck else { return true }
+            // Older intents recorded the device time instead of the previous server check.
+            guard let checked = Finance.parseTimestamp(check.checkedAt), let started = Finance.parseTimestamp(startedAt) else {
+                return false
+            }
+            return checked < started
+        }
     }
+
+    private func loadEndCheckIntent(owner: String, key: String) async throws -> MonthEndIntent? {
+        guard let data = await local.draft(ownerID: owner, key: key) else { return nil }
+        return try JSONDecoder().decode(MonthEndIntent.self, from: data)
+    }
+
     private func recoverEndChecks(owner: String, plans: [MonthPlan]) async throws {
         for plan in plans {
             let key = "end-check-" + plan.month
-            guard let data = await local.draft(ownerID: owner, key: key), let intent = try? JSONDecoder().decode(MonthEndIntent.self, from: data),
-                  let check = plan.endCheck, Finance.roundedKyat(check.onHand) == intent.onHand else { continue }
-            // A successful response may have been lost. A later server readback proves the requested check exists.
-            let readbackIsNew = Finance.parseTimestamp(check.checkedAt).flatMap { checked in Finance.parseTimestamp(intent.startedAt).map { checked >= $0 } } ?? false
-            guard intent.confirmed || readbackIsNew else { continue }
+            guard let intent = try? await loadEndCheckIntent(owner: owner, key: key), intent.isConfirmed(by: plan) else { continue }
             try await local.completeEndCheck(ownerID: owner, plan: plan, adjustment: intent.adjustment, intentKey: key)
         }
     }

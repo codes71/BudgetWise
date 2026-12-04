@@ -121,7 +121,8 @@ struct StartingIncome: Codable {
         }
         let input = TransactionInput(clientId: clientID, type: .income, amount: value,
                                      category: "Income", description: description, date: Finance.date())
+        // Retain the same client ID if the app closes between writing the entry and finishing setup.
+        guard store.saveDraft(self, owner: owner, key: Self.draftKey) else { throw APIError.invalidResponse }
         try await store.save([input], owner: owner)
-        if owner == store.session?.user.id { store.clearDraft(owner: owner, key: Self.draftKey) }
     }
 }

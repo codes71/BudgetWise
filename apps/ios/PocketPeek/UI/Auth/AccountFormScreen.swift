@@ -15,6 +15,7 @@ struct AccountFormScreen: View {
     @State private var registering: Bool
     private let isModal: Bool
     private let reauthenticating: Bool
+    @State private var reauthenticationUser: User?
     @State private var email = ""
     @State private var password = ""
     @State private var name = ""
@@ -131,22 +132,32 @@ struct AccountFormScreen: View {
                 .onTapGesture { focus = .name }
             }
             AuthFieldRow(store.text("Email", "အီးမေးလ်")) {
-                TextField("", text: $email, prompt: Text(verbatim: "name@example.com").foregroundStyle(PP.Color.muted))
-                    .ppText(.body, burmese: false)
-                    // `.username` lets iOS offer the saved login and pair it with the password field.
-                    .textContentType(registering ? .emailAddress : .username)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .focused($focus, equals: .email)
-                    .submitLabel(.next)
-                    .onSubmit { focus = .password }
-                    .frame(minHeight: PP.Size.touch)
-                    .accessibilityLabel(store.text("Email", "အီးမေးလ်"))
-                    .accessibilityIdentifier("auth-email")
+                if reauthenticating {
+                    let address = reauthenticationUser?.email ?? ""
+                    Text(verbatim: address)
+                        .ppText(.body, burmese: false)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: PP.Size.touch, alignment: .leading)
+                        .accessibilityLabel(store.text("Email, \(address)", "အီးမေးလ်၊ \(address)"))
+                        .accessibilityIdentifier("auth-email")
+                } else {
+                    TextField("", text: $email, prompt: Text(verbatim: "name@example.com").foregroundStyle(PP.Color.muted))
+                        .ppText(.body, burmese: false)
+                        // `.username` lets iOS offer the saved login and pair it with the password field.
+                        .textContentType(registering ? .emailAddress : .username)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focus, equals: .email)
+                        .submitLabel(.next)
+                        .onSubmit { focus = .password }
+                        .frame(minHeight: PP.Size.touch)
+                        .accessibilityLabel(store.text("Email", "အီးမေးလ်"))
+                        .accessibilityIdentifier("auth-email")
+                }
             }
             .contentShape(Rectangle())
-            .onTapGesture { focus = .email }
+            .onTapGesture { focus = reauthenticating ? .password : .email }
             AuthFieldRow(store.text("Password", "စကားဝှက်"), showsDivider: false) {
                 Group {
                     if revealPassword { TextField("", text: $password) } else { SecureField("", text: $password) }
@@ -268,16 +279,32 @@ struct AccountFormScreen: View {
     private func submit() {
         guard !store.signingIn else { return }
         error = nil
+        let owner = reauthenticationUser?.id
         let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !address.isEmpty, !password.isEmpty else {
+        if reauthenticating {
+            guard owner != nil else {
+                error = store.text("Open sign-in again from the account you want to sync.", "ချိတ်ဆက်လိုသည့် အကောင့်မှ အကောင့်ဝင်ရန် ပြန်ဖွင့်ပါ။")
+                return
+            }
+            guard !password.isEmpty else {
+                error = store.text("Enter your password.", "စကားဝှက် ထည့်ပါ။")
+                focus = .password
+                return
+            }
+        } else if address.isEmpty || password.isEmpty {
             error = store.text("Enter your email and password.", "အီးမေးလ်နဲ့ စကားဝှက်ထည့်ပါ။")
             focus = address.isEmpty ? .email : .password
             return
         }
         focus = nil
+        let enteredPassword = password
         Task {
             do {
-                try await store.authenticate(email: address, password: password, name: name, registering: registering)
+                if let owner {
+                    try await store.reauthenticate(owner: owner, password: enteredPassword)
+                } else {
+                    try await store.authenticate(email: address, password: enteredPassword, name: name, registering: registering)
+                }
                 password = ""
                 if isModal { dismiss() }
             } catch { self.error = error.localizedDescription }
@@ -285,7 +312,7 @@ struct AccountFormScreen: View {
     }
 
     private func prepare() {
-        if reauthenticating, email.isEmpty { email = store.session?.user.email ?? "" }
+        if reauthenticating, reauthenticationUser == nil { reauthenticationUser = store.session?.user }
         #if DEBUG
         applyDebugFixture()
         #endif
