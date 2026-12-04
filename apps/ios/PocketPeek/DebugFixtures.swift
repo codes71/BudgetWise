@@ -33,6 +33,8 @@ enum DebugOverviewFixture {
 }
 enum OverviewDataFixture: String, CaseIterable {
     case demo, worst, empty, one, thousand
+    /// The largest and longest values everywhere. Defined in `UI/Debug/StressFixture.swift`.
+    case stress
 
     static var launchSelection: Self {
         let args = ProcessInfo.processInfo.arguments
@@ -49,6 +51,7 @@ enum OverviewDataFixture: String, CaseIterable {
         switch self {
         case .empty, .one: return nil
         case .demo, .thousand: return DebugOverviewFixture.plan
+        case .stress: return StressFixture.plan
         case .worst:
             return MonthPlan(month: Finance.month(), newMoney: Double(Finance.maxKyat), carriedOver: 0,
                              shares: [.init(category: Self.longCategory, limit: Double(Finance.maxKyat))])
@@ -61,6 +64,7 @@ enum OverviewDataFixture: String, CaseIterable {
         switch self {
         case .empty: return []
         case .demo: rows = DebugOverviewFixture.rows
+        case .stress: rows = StressFixture.rows
         case .one:
             rows = [.init(type: .expense, amount: 1, category: "Groceries", description: "Tea", date: today)]
         case .worst:

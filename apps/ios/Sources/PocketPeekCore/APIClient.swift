@@ -92,9 +92,11 @@ public struct APIClient: Sendable {
         let response: MonthsEnvelope = try await request("budget-months", token: token, query: [.init(name: "from", value: from), .init(name: "to", value: to)])
         return response.months
     }
-    public func saveMonthPlan(token: String, month: String, plan: MonthPlanInput) async throws -> MonthPlan {
+    public func saveMonthPlan(token: String, month: String, plan: MonthPlanInput, createOnly: Bool = false) async throws -> MonthPlan {
         guard Finance.validMonth(month) else { throw ValidationError.invalidDate }; try Finance.validate(plan)
-        let response: MonthEnvelope = try await request("budget-months/" + month, method: "PUT", token: token, body: plan); return response.month
+        let headers = createOnly ? ["If-None-Match": "*"] : [:]
+        let response: MonthEnvelope = try await request("budget-months/" + month, method: "PUT", token: token, body: plan, headers: headers)
+        return response.month
     }
     public func saveEndCheck(token: String, month: String, onHand: Int64) async throws -> MonthPlan {
         guard Finance.validMonth(month) else { throw ValidationError.invalidDate }
@@ -114,8 +116,9 @@ public struct APIClient: Sendable {
         let (data, _) = try await send(path, method: method, token: token, query: query, body: nil)
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw APIError.invalidResponse }
     }
-    private func request<T: Decodable, B: Encodable>(_ path: String, method: String, token: String? = nil, body: B) async throws -> T {
-        let (data, _) = try await send(path, method: method, token: token, query: [], body: try JSONEncoder().encode(body))
+    private func request<T: Decodable, B: Encodable>(_ path: String, method: String, token: String? = nil, body: B,
+                                                     headers: [String: String] = [:]) async throws -> T {
+        let (data, _) = try await send(path, method: method, token: token, query: [], body: try JSONEncoder().encode(body), headers: headers)
         do { return try JSONDecoder().decode(T.self, from: data) } catch { throw APIError.invalidResponse }
     }
     private func emptyRequest(_ path: String, method: String, token: String) async throws {
@@ -126,7 +129,8 @@ public struct APIClient: Sendable {
         let (_, response) = try await send(path, method: method, token: token, query: [], body: try JSONEncoder().encode(body))
         guard response.statusCode == 204 else { throw APIError.invalidResponse }
     }
-    private func send(_ path: String, method: String, token: String?, query: [URLQueryItem], body: Data?) async throws -> (Data, HTTPURLResponse) {
+    private func send(_ path: String, method: String, token: String?, query: [URLQueryItem], body: Data?,
+                      headers: [String: String] = [:]) async throws -> (Data, HTTPURLResponse) {
         guard baseURL.scheme == "https" || (baseURL.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(baseURL.host ?? "")) else { throw APIError.insecureURL }
         let root = baseURL.absoluteString.hasSuffix("/") ? baseURL.absoluteString : baseURL.absoluteString + "/"
         guard let url = URL(string: root + path), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw APIError.invalidResponse }
@@ -135,6 +139,7 @@ public struct APIClient: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await transport.data(for: request)
         guard (200...299).contains(response.statusCode) else {
             let error = try? JSONDecoder().decode(ErrorEnvelope.self, from: data)

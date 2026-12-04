@@ -3,6 +3,7 @@ import { formatKyat, formatLakh } from "@/lib/kyat";
 import { yangonDate } from "@/lib/mobile/scan";
 import type { Budget } from "@/lib/types";
 import { requireActiveAccount } from "@/lib/account-access";
+import { ApiError } from "@/lib/mobile/errors";
 
 const budgetsCol = async () => (await db()).collection<MongoRecord>("budgets");
 const monthsCol = async () => (await db()).collection<MongoRecord>("budgetMonths");
@@ -116,10 +117,10 @@ export async function listMonthPlans(userId: string, from: string, to: string): 
 }
 
 /**
- * Creates or replaces a month's plan, keeping its end check and createdAt. The caller checks the split and the
- * categories. The old budgets are left alone: listBudgets reads this month's plan in their place.
+ * Creates or replaces a month's plan, keeping its end check and createdAt. A create-only write fails if the
+ * plan already exists. The caller checks the split and categories.
  */
-export async function saveMonthPlan(userId: string, month: string, input: MonthPlanInput): Promise<MonthPlan> {
+export async function saveMonthPlan(userId: string, month: string, input: MonthPlanInput, createOnly = false): Promise<MonthPlan> {
   const col = await monthsCol();
   const key = scopedId(userId, month);
   const now = new Date();
@@ -128,6 +129,7 @@ export async function saveMonthPlan(userId: string, month: string, input: MonthP
   return withTransaction(async (session) => {
     await requireActiveAccount(userId, session);
     const snap = await col.findOne({ _id: key, userId }, { session });
+    if (snap && createOnly) throw new ApiError(412, "plan_already_exists", "A budget already exists for this month.");
     const old = snap ? readMonthPlan(snap) : null;
 
     if (old) await col.updateOne({ _id: key, userId }, { $set: { newMoney, carriedOver, shares, updatedAt: now } }, { session });

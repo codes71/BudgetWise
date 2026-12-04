@@ -5,8 +5,12 @@ import SwiftUI
 struct PocketPeekApp: App {
     @UIApplicationDelegateAdaptor(PocketPeekAppDelegate.self) private var appDelegate
 
+    init() {
+        PP.Font.registerBundledFonts()
+    }
+
     var body: some Scene {
-        WindowGroup { BlankWindow() }
+        WindowGroup { BootstrapView() }
     }
 }
 
@@ -17,58 +21,35 @@ private final class PocketPeekAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-private struct BlankWindow: View {
+/// Creates the app's services once, then hands them to `AppRoot` (see `UI/AppRoot.swift`).
+private struct BootstrapView: View {
     @State private var store: AppStore?
+    @State private var failure: String?
 
     var body: some View {
         Group {
             if let store {
-                ServiceWindow(store: store)
+                AppRoot().environmentObject(store)
+            } else if let failure {
+                EmptyState(systemImage: "externaldrive.badge.exclamationmark",
+                           title: "Pocket Peek could not open", message: failure)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ppScreenBackground()
+                    .preferredColorScheme(.light)
             } else {
-                Color.clear
+                LaunchView().preferredColorScheme(.light)
             }
         }
         .task {
-            guard store == nil else { return }
+            guard store == nil, failure == nil else { return }
             do {
                 let services = try AppStore()
                 store = services
                 await services.start()
             } catch {
                 Logger().error("Could not initialize local services.")
+                failure = error.localizedDescription
             }
         }
-    }
-}
-
-private struct ServiceWindow: View {
-    @ObservedObject var store: AppStore
-    @Environment(\.scenePhase) private var scenePhase
-    #if DEBUG
-    @State private var checkedDownloadArgument = false
-    #endif
-
-    var body: some View {
-        Color.clear
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { Task { await store.sync(automatic: true) } }
-            }
-            #if DEBUG
-            .onChange(of: store.ready && scenePhase == .active, initial: true) { _, ready in
-                guard ready, !checkedDownloadArgument, !store.isDemo else { return }
-                checkedDownloadArgument = true
-                if ProcessInfo.processInfo.arguments.contains("-download-voice-models") {
-                    store.voice.downloadModels()
-                }
-            }
-            #endif
-            .task(id: store.session?.user.id) {
-                guard store.session != nil else { return }
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(45)) }
-                    catch { return }
-                    await store.sync(automatic: true)
-                }
-            }
     }
 }

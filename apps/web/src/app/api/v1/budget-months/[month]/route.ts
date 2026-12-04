@@ -22,5 +22,6 @@ export const PUT = handle(async (req, { params }: { params: Promise<{ month: str
   const unknown = plan.shares.find((s) => !known.has(s.category));
   if (unknown) throw new ApiError(422, "unknown_category", `Unknown category: ${unknown.category}`);
 
-  return Response.json({ month: toMonthPlanDto(await saveMonthPlan(userId, month.data, plan)) });
+  const createOnly = req.headers.get("if-none-match")?.trim() === "*";
+  return Response.json({ month: toMonthPlanDto(await saveMonthPlan(userId, month.data, plan, createOnly)) });
 });

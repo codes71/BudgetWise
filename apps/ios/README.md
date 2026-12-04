@@ -1,6 +1,6 @@
-# Pocket Peek for iPhone
+# Pocket Peek for iPhone and iPad
 
-The iOS 17+ target builds a blank SwiftUI window on iPhone and iPad and retains the Pocket Peek app icon.
+The iOS 17+ app opens to account setup or the signed-in Home and Budgets tabs. The new-entry button opens the manual editor, where the microphone and camera open voice entry and receipt scanning. Settings opens from the gear on either tab.
 
 ## Open and build
 
@@ -56,6 +56,6 @@ For convenient beta installation and updates, **TestFlight** is the suitable App
 
 ## On-device services
 
-The app opens a blank window on iPhone and iPad. It still initializes the account store, resumes sync for existing sessions, handles background voice-model downloads, and retains the device’s ledger, credentials, preferences, reminders, and drafts. A fresh install has no interactive sign-in or entry flow.
+The app initializes the local account store at launch, resumes sync for signed-in accounts, and handles background voice-model downloads. The device keeps its ledger, credentials, preferences, reminders, and drafts across app updates.
 
-The shared core, native Burmese voice runtime and mobile API client remain available for the next interface. See the [native voice details and license notices](PocketPeek/Voice/README.md).
+For simulator checks, launch a Debug build with `-demo -design-lab` to use a separate fixture ledger that makes no server calls. Add `-ui-screen <name>` to open a specific screen from the [debug gallery](PocketPeek/UI/Debug/DebugGallery.swift). For device checks, see the [native voice details and license notices](PocketPeek/Voice/README.md).

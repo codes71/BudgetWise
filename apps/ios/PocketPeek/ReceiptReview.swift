@@ -44,12 +44,31 @@ struct ReviewState: Codable {
     var combinedID: String?
     var editedTranscript: String?
 
+    static func draftKey(source: TransactionSource, existingReceipt: [TransactionDTO]) -> String? {
+        guard let first = existingReceipt.first else { return source.rawValue + "-review" }
+        guard let receiptID = first.receiptId.flatMap(UUID.init(uuidString:)) else { return nil }
+        return "receipt-edit-" + receiptID.uuidString.lowercased()
+    }
+
+    /// Compares restored review content with the scan, ignoring generated row IDs and automatic duplicate checks.
+    func hasCorrections(comparedWith original: [DraftEntry]) -> Bool {
+        guard entries.count == original.count else { return true }
+        return zip(entries, original).contains { reviewed, scanned in
+            var expected = ReviewEntry(scanned, duplicate: reviewed.duplicate)
+            expected.id = reviewed.id
+            expected.clientID = reviewed.clientID
+            return reviewed != expected
+        }
+    }
+
     @MainActor
     static func restore(entries original: [DraftEntry], owner: String, source: TransactionSource,
                         receipt: ScanResult?, transcript: String?, existingReceipt: [TransactionDTO], store: AppStore) -> Self {
         let signature = source.rawValue + (receipt?.merchant ?? "") + original.map(\.id).joined(separator: "|")
             + existingReceipt.map(\.updatedAt).joined(separator: "|")
-        let restored = store.loadDraft(Self.self, owner: owner, key: source.rawValue + "-review")
+        let restored = draftKey(source: source, existingReceipt: existingReceipt).flatMap { key in
+            store.loadDraft(Self.self, owner: owner, key: key)
+        }
         var state: Self
         if let restored, restored.signature == signature {
             state = restored
@@ -136,7 +155,8 @@ struct ReviewState: Codable {
               existingReceipt: [TransactionDTO], combinedCategory: String? = nil,
               acceptMismatch: Bool = false, store: AppStore) async throws {
         guard store.session?.user.id == owner else { throw ValidationError.accountDeleted }
-        guard store.saveDraft(self, owner: owner, key: source.rawValue + "-review") else { throw APIError.invalidResponse }
+        let key = Self.draftKey(source: source, existingReceipt: existingReceipt)
+        if let key, !store.saveDraft(self, owner: owner, key: key) { throw APIError.invalidResponse }
         let selected = entries.filter(\.selected)
         guard !selected.isEmpty else { return }
         guard let sum = selectedTotal else { throw ValidationError.invalidAmount }
@@ -166,7 +186,7 @@ struct ReviewState: Codable {
         }
         try await store.save(inputs, owner: owner, replacing: existingReceipt.map(\.clientId),
                              expected: existingReceipt.isEmpty ? nil : existingReceipt)
-        store.clearDraft(owner: owner, key: source.rawValue + "-review")
-        store.clearDraft(owner: owner, key: source.rawValue)
+        if let key { store.clearDraft(owner: owner, key: key) }
+        if existingReceipt.isEmpty { store.clearDraft(owner: owner, key: source.rawValue) }
     }
 }

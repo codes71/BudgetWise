@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "1E530AD97BF8B1C11BDB1A11DB65B5A0"
+               BlueprintIdentifier = "14672A0EEC164CD24057F62FA492B222"
                BuildableName = "PocketPeek.app"
                BlueprintName = "PocketPeek"
                ReferencedContainer = "container:PocketPeek.xcodeproj">
@@ -30,7 +30,7 @@
                <EnvironmentBuildable>
                   <BuildableReference
                      BuildableIdentifier = "primary"
-                     BlueprintIdentifier = "1E530AD97BF8B1C11BDB1A11DB65B5A0"
+                     BlueprintIdentifier = "14672A0EEC164CD24057F62FA492B222"
                      BuildableName = "PocketPeek.app"
                      BlueprintName = "PocketPeek"
                      ReferencedContainer = "container:PocketPeek.xcodeproj">
@@ -48,7 +48,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1E530AD97BF8B1C11BDB1A11DB65B5A0"
+            BlueprintIdentifier = "14672A0EEC164CD24057F62FA492B222"
             BuildableName = "PocketPeek.app"
             BlueprintName = "PocketPeek"
             ReferencedContainer = "container:PocketPeek.xcodeproj">
@@ -71,7 +71,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1E530AD97BF8B1C11BDB1A11DB65B5A0"
+            BlueprintIdentifier = "14672A0EEC164CD24057F62FA492B222"
             BuildableName = "PocketPeek.app"
             BlueprintName = "PocketPeek"
             ReferencedContainer = "container:PocketPeek.xcodeproj">
@@ -88,7 +88,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "1E530AD97BF8B1C11BDB1A11DB65B5A0"
+            BlueprintIdentifier = "14672A0EEC164CD24057F62FA492B222"
             BuildableName = "PocketPeek.app"
             BlueprintName = "PocketPeek"
             ReferencedContainer = "container:PocketPeek.xcodeproj">

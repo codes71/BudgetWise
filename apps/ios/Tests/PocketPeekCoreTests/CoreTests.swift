@@ -106,6 +106,28 @@ final class CoreTests: XCTestCase {
         var invalid = input(); invalid.clientId = "legacy"; XCTAssertThrowsError(try Finance.validate(invalid))
         XCTAssertThrowsError(try Finance.validate(MonthPlanInput(newMoney: 100, carriedOver: 0, shares: [.init(category: "Food", limit: 101)])))
     }
+
+    func testOnlyMonthPlanCreationSendsPrecondition() async throws {
+        let mock = MockTransport([
+            reply(#"{"error":{"code":"plan_already_exists","message":"A budget already exists for this month."}}"#, status: 412),
+            reply(#"{"month":{"month":"2026-11","newMoney":1000,"carriedOver":0,"shares":[],"updatedAt":"2026-11-01T00:00:00Z"}}"#),
+        ])
+        let api = client(mock)
+        let input = MonthPlanInput(newMoney: 1000, carriedOver: 0)
+        do {
+            _ = try await api.saveMonthPlan(token: "test", month: "2026-11", plan: input, createOnly: true)
+            XCTFail("Expected conditional creation to fail")
+        } catch let error as APIError {
+            XCTAssertEqual(error.statusCode, 412)
+            XCTAssertEqual(error.code, "plan_already_exists")
+        }
+
+        _ = try await api.saveMonthPlan(token: "test", month: "2026-11", plan: input)
+        let requests = await mock.allRequests()
+        XCTAssertEqual(requests.map(\.httpMethod), ["PUT", "PUT"])
+        XCTAssertEqual(requests.map { $0.value(forHTTPHeaderField: "If-None-Match") }, ["*", nil])
+    }
+
     func testAccountOwnershipAndDurability() async throws {
         let directory = directory(); let store = try LocalStore(directory: directory)
         let a = input(); let b = input("Bus")

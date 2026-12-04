@@ -220,21 +220,42 @@ final class AppStore: ObservableObject {
     }
     /// Normal sync covers a rolling window. Older transaction months need their own confirmed plan.
     func refreshLedgerCarry(for month: String) async {
-        guard Finance.validMonth(month), let grant = session, !isDemo, !isOffline, !deleting else { return }
+        guard !isDemo, !isOffline else { return }
         if referenceMonthRange().contains(month), snapshot?.carriedOver(in: month) != nil || syncing { return }
-        let owner = grant.user.id
-        let captured = generation
-        let revision = referenceRevision[owner, default: 0]
         do {
-            let plans = try await api.monthPlans(token: grant.token, from: month, to: month)
-            guard !Task.isCancelled, !deleting, accountWrites == 0,
-                  generation == captured, session?.user.id == owner, referenceRevision[owner, default: 0] == revision,
-                  plans.count <= 1, plans.allSatisfy({ $0.month == month && Finance.roundedKyat($0.carriedOver) != nil }) else { return }
-            try await local.cacheReferenceData(ownerID: owner, monthPlans: plans, monthRange: month...month)
-            try await reload(owner: owner)
+            try await refreshMonthPlan(for: month)
         } catch {
             // Keep any last confirmed data. An unverified amount stays explicitly unknown in the ledger.
         }
+    }
+
+    func canOfferPlanCreation(for month: String) -> Bool {
+        isDemo || (!isOffline && snapshot?.confirmedPlanRanges.contains(where: { $0.contains(month) }) == true)
+    }
+
+    /// Returns nil only after a successful lookup confirms the month has no plan.
+    @discardableResult
+    func refreshMonthPlan(for month: String) async throws -> MonthPlan? {
+        guard !deleting, let grant = session else { throw ValidationError.accountDeleted }
+        guard !isDemo else { return monthPlans.first { $0.month == month } }
+        guard !isOffline else { throw URLError(.notConnectedToInternet) }
+        guard accountWrites == 0 else { throw ValidationError.busy }
+        let owner = grant.user.id
+        let captured = generation
+        let revision = referenceRevision[owner, default: 0]
+        let plans = try await api.monthPlans(token: grant.token, from: month, to: month)
+        try Task.checkCancellation()
+        guard !deleting, generation == captured, session?.user.id == owner else { throw CancellationError() }
+        guard accountWrites == 0, referenceRevision[owner, default: 0] == revision else { throw ValidationError.busy }
+        guard plans.count <= 1, plans.allSatisfy({ $0.month == month && Finance.roundedKyat($0.carriedOver) != nil }) else {
+            throw APIError.invalidResponse
+        }
+        try await local.cacheReferenceData(ownerID: owner, monthPlans: plans, monthRange: month...month)
+        try await reload(owner: owner)
+        try Task.checkCancellation()
+        guard generation == captured else { throw CancellationError() }
+        guard accountWrites == 0, referenceRevision[owner, default: 0] == revision else { throw ValidationError.busy }
+        return plans.first
     }
 
     private func refreshReferenceData(_ grant: AuthGrant) async throws {
@@ -282,17 +303,25 @@ final class AppStore: ObservableObject {
             try await reload(owner: owner); canUndo = false
         } catch { self.error = error.localizedDescription }
     }
-    func savePlan(month: String, newMoney: Int64, carriedOver: Int64, shares: [MonthShare]) async throws {
+    func savePlan(month: String, newMoney: Int64, carriedOver: Int64, shares: [MonthShare], creating: Bool) async throws {
         guard !deleting, let grant = session else { throw ValidationError.accountDeleted }
+        let input = MonthPlanInput(newMoney: newMoney, carriedOver: carriedOver, shares: shares)
+        try Finance.validate(input)
+        if creating {
+            let captured = generation
+            // Check again before saving (including against servers that lack the create-only precondition).
+            guard try await refreshMonthPlan(for: month) == nil else {
+                throw APIError.server(status: 412, code: "plan_already_exists", message: "A plan already exists.", retryAfter: nil)
+            }
+            guard generation == captured, !deleting else { throw ValidationError.accountDeleted }
+        }
         accountWrites += 1; referenceRevision[grant.user.id, default: 0] += 1
         defer { accountWrites -= 1; referenceRevision[grant.user.id, default: 0] += 1 }
         let result: MonthPlan
         if isDemo {
-            let input = MonthPlanInput(newMoney: newMoney, carriedOver: carriedOver, shares: shares)
-            try Finance.validate(input)
             result = MonthPlan(month: month, newMoney: Double(newMoney), carriedOver: Double(carriedOver), shares: shares.map { Budget(category: $0.category, limit: Double($0.limit)) })
         } else {
-            result = try await api.saveMonthPlan(token: grant.token, month: month, plan: .init(newMoney: newMoney, carriedOver: carriedOver, shares: shares))
+            result = try await api.saveMonthPlan(token: grant.token, month: month, plan: input, createOnly: creating)
         }
         guard result.month == month else { throw APIError.invalidResponse }
         try await cachePlan(result, owner: grant.user.id)
