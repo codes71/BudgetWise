@@ -71,9 +71,12 @@ enum StressFixture {
         ]
 
         // One receipt, one entry, 100 items with 120-unit names.
-        let items = (1...100).map { index in
-            EntryItem(name: Finance.apiPrefix(String(format: "%03d ", index) + String(repeating: "ထမင်းနှင့်ဟင်း အထူးပွဲကြီး extra large family set ", count: 4), maxUTF16: 120),
-                      quantity: index % 7 == 0 ? 999 : index % 5 + 1, unitPrice: Int64(index) * 350)
+        let itemNameSuffix = String(repeating: "ထမင်းနှင့်ဟင်း အထူးပွဲကြီး extra large family set ", count: 4)
+        let items: [EntryItem] = (1...100).map { index in
+            let name = Finance.apiPrefix(String(format: "%03d ", index) + itemNameSuffix, maxUTF16: 120)
+            let quantity = index % 7 == 0 ? 999 : index % 5 + 1
+            let unitPrice = Int64(index) * 350
+            return EntryItem(name: name, quantity: quantity, unitPrice: unitPrice)
         }
         rows.append(.init(type: .expense, amount: entryItemTotal(items) ?? 1, category: "Groceries", description: merchant100,
                           date: today, source: .scan, receiptId: hundredItemReceipt, merchant: merchant100, items: items))
