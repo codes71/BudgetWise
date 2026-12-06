@@ -58,17 +58,12 @@ extension AppStore {
         return allocations
     }
 
-    /// A new plan starts with the prior month's new money, checked cash, and saved split.
+    /// A new plan starts with the prior month's new money and checked cash. Category limits are opt-in.
     func startingPlan(for month: String) -> MonthPlanInput {
         let previous = monthPlans.first { $0.month == previousBudgetMonth(month) }
-        let split = previous?.shares ?? snapshot?.budgets ?? []
-        let shares = split.filter { $0.category != "Income" && $0.limit > 0 }.map {
-            MonthShare(category: $0.category, limit: Finance.roundedKyat($0.limit) ?? 0)
-        }
         return MonthPlanInput(
             newMoney: previous.flatMap { Finance.roundedKyat($0.newMoney) } ?? 0,
-            carriedOver: previous?.endCheck.flatMap { Finance.roundedKyat($0.onHand) } ?? 0,
-            shares: shares
+            carriedOver: previous?.endCheck.flatMap { Finance.roundedKyat($0.onHand) } ?? 0
         )
     }
 

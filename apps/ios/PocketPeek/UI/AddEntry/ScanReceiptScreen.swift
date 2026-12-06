@@ -448,7 +448,7 @@ struct ScanReceiptScreen: View {
             .accessibilityIdentifier("scan-shutter")
             Spacer(minLength: 8)
             Button(action: typeInstead) {
-                sideControl("keyboard", title: store.text("Type", "ရိုက်ထည့်မည်"))
+                sideControl("keyboard", title: store.text("Type it", "ရိုက်ထည့်မည်"))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(store.text("Enter it myself", "ကိုယ်တိုင်ထည့်မည်"))

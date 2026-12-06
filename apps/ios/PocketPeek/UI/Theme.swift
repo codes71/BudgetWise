@@ -95,6 +95,8 @@ enum PP {
         case largeTitle
         /// Fraunces 24/30, 500.
         case sectionHeading
+        /// Schibsted Grotesk 28, 700. Prominent sheet and action-card headings.
+        case sheetHeading
         /// Fraunces 20, 500. Money in rows.
         case rowMoney
         /// Fraunces 15, 500. The "Ks" beside money in rows.
@@ -127,6 +129,7 @@ enum PP {
             case .heroMoney: 64
             case .largeTitle: 34
             case .heroUnit, .sectionHeading, .keypad: 24
+            case .sheetHeading: 28
             case .rowMoney: 20
             case .body, .bodyMedium, .bodyStrong, .inlineMoney: 17
             case .rowUnit, .secondary, .secondaryMedium, .secondaryStrong: 15
@@ -138,6 +141,7 @@ enum PP {
             switch self {
             case .body, .secondary, .keypad: .regular
             case .bodyStrong, .secondaryStrong, .captionStrong: .semibold
+            case .sheetHeading: .bold
             default: .medium
             }
         }
@@ -154,7 +158,7 @@ enum PP {
         var relativeTo: SwiftUI.Font.TextStyle {
             switch self {
             case .heroMoney, .largeTitle: .largeTitle
-            case .heroUnit, .sectionHeading, .keypad: .title2
+            case .heroUnit, .sectionHeading, .sheetHeading, .keypad: .title2
             case .rowMoney: .title3
             case .body, .bodyMedium, .bodyStrong, .inlineMoney: .body
             case .rowUnit, .secondary, .secondaryMedium, .secondaryStrong: .subheadline
@@ -167,6 +171,7 @@ enum PP {
             switch self {
             case .heroMoney, .largeTitle: -0.02 * size
             case .sectionHeading: -0.01 * size
+            case .sheetHeading: -0.035 * size
             case .monoLabel: 0.08 * size
             default: 0
             }

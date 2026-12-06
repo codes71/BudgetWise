@@ -76,7 +76,9 @@ struct EntryDraft: Codable {
                 replaced.append(sibling.clientId)
             }
         }
-        try await store.save(inputs, owner: owner, replacing: replaced, expected: original.map { receiptBaseline.isEmpty ? [$0] : receiptBaseline })
+        try await store.save(inputs, owner: owner, replacing: replaced,
+                             expected: original.map { receiptBaseline.isEmpty ? [$0] : receiptBaseline },
+                             offerUndoForNewEntries: original == nil)
         if original == nil { store.clearDraft(owner: owner, key: Self.key(for: type)) }
     }
 }

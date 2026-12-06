@@ -134,6 +134,26 @@ final class CoreTests: XCTestCase {
         let requests = await mock.allRequests()
         XCTAssertEqual(requests.map(\.httpMethod), ["PUT", "PUT"])
         XCTAssertEqual(requests.map { $0.value(forHTTPHeaderField: "If-None-Match") }, ["*", nil])
+        for request in requests {
+            let body = try XCTUnwrap(request.httpBody)
+            let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertNil(fields["newCategories"])
+        }
+    }
+
+    func testCustomCategoriesTravelWithTheBudgetSave() async throws {
+        let mock = MockTransport([
+            reply(#"{"month":{"month":"2026-12","newMoney":1500,"carriedOver":0,"shares":[{"category":"Bike repair","limit":700}],"updatedAt":"2026-12-01T00:00:00Z"}}"#),
+        ])
+        let plan = MonthPlanInput(newMoney: 1500, carriedOver: 0, shares: [.init(category: "Bike repair", limit: 700)])
+        let result = try await client(mock).saveMonthPlan(token: "test", month: "2026-12", plan: plan,
+                                                          newCategories: ["Bike repair"])
+        XCTAssertEqual(result.shares.first?.category, "Bike repair")
+        let requests = await mock.allRequests()
+        let request = try XCTUnwrap(requests.first)
+        let body = try XCTUnwrap(request.httpBody)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        XCTAssertEqual(fields["newCategories"] as? [String], ["Bike repair"])
     }
 
     func testAccountOwnershipAndDurability() async throws {
@@ -214,6 +234,34 @@ final class CoreTests: XCTestCase {
         try await store.delete(ownerID: "A", clientIDs: [entry.clientId]); try await store.undoDelete(ownerID: "A", clientIDs: [entry.clientId])
         let snapshot = await store.snapshot(ownerID: "A"); XCTAssertFalse(snapshot.transactions[0].deleted); XCTAssertEqual(snapshot.pendingCount, 1)
         let operation = try await store.claimNext(ownerID: "A"); XCTAssertEqual(operation?.kind, .create)
+    }
+    func testUndoNewBatchMatchesSyncedContentAndRejectsAnEditedRowAtomically() async throws {
+        let store = try LocalStore(directory: directory())
+        var coffee = input()
+        coffee.merchant = " Café "
+        coffee.transcript = ""
+        coffee.items = [EntryItem(name: " Espresso ", unitPrice: coffee.amount)]
+        let bus = input("Bus")
+        var syncedCoffee = row(coffee)
+        syncedCoffee.merchant = "Café"
+        syncedCoffee.transcript = nil
+        syncedCoffee.items = [EntryItem(name: "Espresso", unitPrice: coffee.amount)]
+        var editedBus = row(bus)
+        editedBus.amount *= 2
+        _ = try await store.applyPull(ownerID: "A", rows: [syncedCoffee, editedBus], full: true)
+
+        do {
+            try await store.delete(ownerID: "A", clientIDs: [coffee.clientId, bus.clientId], matching: [coffee, bus])
+            XCTFail("Undo must not remove any rows when one has changed")
+        } catch ValidationError.entryGone {}
+        var state = await store.snapshot(ownerID: "A")
+        XCTAssertTrue(state.transactions.allSatisfy { !$0.deleted })
+        XCTAssertEqual(state.pendingCount, 0)
+
+        try await store.delete(ownerID: "A", clientIDs: [coffee.clientId], matching: [coffee])
+        state = await store.snapshot(ownerID: "A")
+        XCTAssertEqual(state.transactions.filter(\.deleted).map(\.id), [coffee.clientId])
+        XCTAssertEqual(state.pendingCount, 1)
     }
     func testDiscardRejectedCreateBeforeLaterEntriesSync() async throws {
         let root = directory()

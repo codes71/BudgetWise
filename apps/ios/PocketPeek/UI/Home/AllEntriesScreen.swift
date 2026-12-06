@@ -267,7 +267,7 @@ struct AllEntriesScreen: View {
                     EmptyState(systemImage: "list.bullet.rectangle",
                                title: store.text("No activity yet", "ငွေစာရင်း မရှိသေးပါ"),
                                message: store.text("Add an expense or income to get started.", "စတင်ရန် အသုံးစရိတ် သို့မဟုတ် ဝင်ငွေ ထည့်ပါ။"),
-                               actionTitle: store.text("Add entry", "စာရင်းထည့်"), action: { router.addEntry(.manual) })
+                               actionTitle: store.text("Add entry", "စာရင်းထည့်"), action: { router.addEntry(.chooser) })
                 }
             } else {
                 EmptyState(systemImage: "magnifyingglass",

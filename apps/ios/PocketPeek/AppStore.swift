@@ -5,6 +5,13 @@ import PocketPeekCore
 
 typealias SavedSession = AuthGrant
 
+struct EntrySaveNotice: Identifiable {
+    let id = UUID()
+    let title: String
+    fileprivate let owner: String
+    fileprivate let entries: [TransactionInput]
+}
+
 @MainActor
 final class AppStore: ObservableObject {
     @Published var session: AuthGrant?
@@ -19,6 +26,7 @@ final class AppStore: ObservableObject {
     @Published var requiresSignIn = false
     @Published var error: String?
     @Published var notice: String?
+    @Published private(set) var entrySaveNotice: EntrySaveNotice?
     @Published var reminderMonth: String?
     @Published var language: String { didSet { UserDefaults.standard.set(language, forKey: "language") } }
     @Published var myanmarDigits: Bool { didSet { UserDefaults.standard.set(myanmarDigits, forKey: "myanmarDigits") } }
@@ -38,6 +46,7 @@ final class AppStore: ObservableObject {
     private var undoRows: [TransactionDTO] = []
     private var undoOwner: String?
     private var undoTask: Task<Void, Never>?
+    private var entrySaveTask: Task<Void, Never>?
     private let root: URL
     private static let pendingOnboardingKey = "onboarding-pending"
     @Published private(set) var canUndo = false
@@ -170,6 +179,7 @@ final class AppStore: ObservableObject {
         guard captured == generation, !deleting else { throw ValidationError.busy }
         guard !state.deletionConfirmed else { try await finishDeletion(grant.user.id); throw ValidationError.accountDeleted }
         voice.cancel(); undoTask?.cancel(); canUndo = false
+        clearEntrySaveNotice()
         session = grant; snapshot = state; error = nil; requiresSignIn = false
         needsOnboarding = onboardingPending
         UserDefaults.standard.set(grant.user.id, forKey: "activeAccount")
@@ -189,7 +199,11 @@ final class AppStore: ObservableObject {
     }
 
     func signOut() async {
-        if isDemo { generation += 1; voice.cancel(); session = nil; snapshot = nil; needsOnboarding = false; return }
+        if isDemo {
+            generation += 1; voice.cancel(); session = nil; snapshot = nil; needsOnboarding = false
+            clearEntrySaveNotice()
+            return
+        }
         guard !deleting, let owner = session?.user.id else { return }
         let captured = generation
         do {
@@ -204,6 +218,7 @@ final class AppStore: ObservableObject {
             accounts = remaining
             generation += 1; voice.cancel(); session = nil; snapshot = nil; canUndo = false; needsOnboarding = false
             undoTask?.cancel(); undoRows = []; undoOwner = nil
+            clearEntrySaveNotice()
             UserDefaults.standard.removeObject(forKey: "activeAccount")
             await reminders.cancel(ownerID: owner)
             Task { await sync(automatic: true) }
@@ -325,12 +340,62 @@ final class AppStore: ObservableObject {
         guard session?.user.id == owner else { return }
         snapshot = state
     }
-    func save(_ inputs: [TransactionInput], owner: String, replacing old: [String] = [], expected: [TransactionDTO]? = nil) async throws {
+    func save(_ inputs: [TransactionInput], owner: String, replacing old: [String] = [], expected: [TransactionDTO]? = nil,
+              offerUndoForNewEntries: Bool = false) async throws {
         guard !deleting, session?.user.id == owner else { throw ValidationError.accountDeleted }
-        if old.isEmpty { try await local.add(ownerID: owner, inputs: inputs) }
-        else { try await local.replace(ownerID: owner, oldClientIDs: old, inputs: inputs, expected: expected) }
+        let captured = generation
+        let added: [String]
+        if old.isEmpty {
+            added = try await local.add(ownerID: owner, inputs: inputs)
+        } else {
+            try await local.replace(ownerID: owner, oldClientIDs: old, inputs: inputs, expected: expected)
+            added = []
+        }
         try await reload(owner: owner)
+        if offerUndoForNewEntries, !added.isEmpty, captured == generation, session?.user.id == owner, !deleting {
+            let ids = Set(added)
+            showEntrySaveNotice(owner: owner, entries: inputs.filter { ids.contains($0.clientId) })
+        }
         Task { await sync(automatic: true) }
+    }
+
+    private func showEntrySaveNotice(owner: String, entries: [TransactionInput]) {
+        clearEntrySaveNotice()
+        let title: String
+        if entries.count > 1 {
+            title = text("Entries saved", "စာရင်းများ သိမ်းပြီးပါပြီ")
+        } else if entries.first?.type == .income {
+            title = text("Income saved", "ဝင်ငွေ သိမ်းပြီးပါပြီ")
+        } else {
+            title = text("Expense saved", "အသုံးစရိတ် သိမ်းပြီးပါပြီ")
+        }
+        let notice = EntrySaveNotice(title: title, owner: owner, entries: entries)
+        entrySaveNotice = notice
+        entrySaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, self?.entrySaveNotice?.id == notice.id else { return }
+            self?.entrySaveNotice = nil
+        }
+    }
+
+    private func clearEntrySaveNotice() {
+        entrySaveTask?.cancel()
+        entrySaveTask = nil
+        entrySaveNotice = nil
+    }
+
+    func undoEntrySave(id: UUID) async {
+        guard let saved = entrySaveNotice, saved.id == id,
+              session?.user.id == saved.owner, !deleting else { return }
+        let captured = generation
+        clearEntrySaveNotice()
+        do {
+            try await local.delete(ownerID: saved.owner, clientIDs: saved.entries.map(\.clientId), matching: saved.entries)
+            try await reload(owner: saved.owner)
+            Task { await sync(automatic: true) }
+        } catch {
+            if captured == generation { self.error = error.localizedDescription }
+        }
     }
     func delete(_ rows: [TransactionDTO], owner expectedOwner: String? = nil) async {
         guard !deleting, let owner = session?.user.id, expectedOwner == nil || expectedOwner == owner else { return }
@@ -356,12 +421,13 @@ final class AppStore: ObservableObject {
             try await reload(owner: owner); canUndo = false
         } catch { self.error = error.localizedDescription }
     }
-    func savePlan(month: String, newMoney: Int64, carriedOver: Int64, shares: [MonthShare], creating: Bool) async throws {
+    func savePlan(month: String, newMoney: Int64, carriedOver: Int64, shares: [MonthShare], creating: Bool,
+                  newCategories: [String] = []) async throws {
         guard !deleting, let grant = session else { throw ValidationError.accountDeleted }
+        let captured = generation
         let input = MonthPlanInput(newMoney: newMoney, carriedOver: carriedOver, shares: shares)
         try Finance.validate(input)
         if creating {
-            let captured = generation
             // Check again before saving (including against servers that lack the create-only precondition).
             guard try await refreshMonthPlan(for: month) == nil else {
                 throw APIError.server(status: 412, code: "plan_already_exists", message: "A plan already exists.", retryAfter: nil)
@@ -374,14 +440,23 @@ final class AppStore: ObservableObject {
         if isDemo {
             result = MonthPlan(month: month, newMoney: Double(newMoney), carriedOver: Double(carriedOver), shares: shares.map { Budget(category: $0.category, limit: Double($0.limit)) })
         } else {
-            result = try await api.saveMonthPlan(token: grant.token, month: month, plan: input, createOnly: creating)
+            result = try await api.saveMonthPlan(token: grant.token, month: month, plan: input, createOnly: creating,
+                                                 newCategories: newCategories)
         }
-        guard result.month == month else { throw APIError.invalidResponse }
-        try await cachePlan(result, owner: grant.user.id)
+        guard generation == captured, session?.user.id == grant.user.id, !deleting else {
+            throw ValidationError.accountDeleted
+        }
+        let confirmedCategories = Set(result.shares.map(\.category))
+        guard result.month == month, newCategories.allSatisfy(confirmedCategories.contains) else {
+            throw APIError.invalidResponse
+        }
+        let updatedCategories = newCategories.isEmpty ? nil : Array(Set(categories).union(newCategories)).sorted()
+        try await cachePlan(result, owner: grant.user.id, categories: updatedCategories)
         try await reload(owner: grant.user.id)
     }
-    private func cachePlan(_ plan: MonthPlan, owner: String) async throws {
-        try await local.cacheReferenceData(ownerID: owner, budgets: plan.month == Finance.month() ? plan.shares : nil, monthPlans: [plan])
+    private func cachePlan(_ plan: MonthPlan, owner: String, categories: [String]? = nil) async throws {
+        try await local.cacheReferenceData(ownerID: owner, categories: categories,
+                                           budgets: plan.month == Finance.month() ? plan.shares : nil, monthPlans: [plan])
     }
     func refreshRequired() async throws {
         undoTask?.cancel(); canUndo = false
@@ -490,6 +565,7 @@ final class AppStore: ObservableObject {
         // Quarantine before any fallible cleanup. Stale in-memory rows must never remain visible after confirmation.
         if session?.user.id == owner {
             generation += 1; voice.cancel(); undoTask?.cancel(); canUndo = false; undoRows = []; undoOwner = nil
+            clearEntrySaveNotice()
             session = nil; snapshot = nil; needsOnboarding = false; UserDefaults.standard.removeObject(forKey: "activeAccount")
         }
         await reminders.cancel(ownerID: owner, forgetHistory: true)
@@ -613,6 +689,7 @@ final class AppStore: ObservableObject {
             canUndo = false
             undoRows = []
             undoOwner = nil
+            clearEntrySaveNotice()
             voice.cancel()
             error = nil
             notice = nil

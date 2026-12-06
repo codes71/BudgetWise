@@ -113,7 +113,6 @@ struct MainShell: View {
                 .environmentObject(store)
                 .environmentObject(router)
                 .ppErrorBanner()
-                .presentationBackground(PP.Color.paper)
         }
         .onChange(of: store.reminderMonth, initial: true) { _, _ in openReminderMonth() }
     }
@@ -127,7 +126,7 @@ struct MainShell: View {
                          homeTitle: store.text("Home", "ပင်မ"),
                          budgetsTitle: store.text("Budgets", "ဘတ်ဂျက်"),
                          addLabel: store.text("New entry", "စာရင်းထည့်"),
-                         onAdd: { router.addEntry(.manual) })
+                         onAdd: { router.addEntry(.chooser) })
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -148,17 +147,19 @@ struct MainShell: View {
     @ViewBuilder private func sheetContent(_ sheet: AppSheet) -> some View {
         switch sheet {
         case let .addEntry(mode, editing, initialType):
-            // Full height: the editor carries its own keypad.
             AddEntryFlow(mode: mode, editing: editing, initialType: initialType)
-                .presentationDetents([.large])
         case let .chooseMonth(tab):
             ChooseMonthSheet(selection: tab == .home ? $router.homeMonth : $router.budgetsMonth)
+                .presentationBackground(PP.Color.paper)
         case let .planEditor(month, startingCategory):
             PlanEditorSheet(month: month, startingCategory: startingCategory)
+                .presentationBackground(PP.Color.paper)
         case let .monthEndCheck(month):
             MonthEndCheckSheet(month: month)
+                .presentationBackground(PP.Color.paper)
         case .reauthenticate:
             AuthFlow(relogin: true, reauthenticating: true)
+                .presentationBackground(PP.Color.paper)
         }
     }
 
@@ -182,7 +183,8 @@ struct GlobalBanners: View {
 
     var body: some View {
         let offline = store.isOffline && !store.isDemo
-        let visible = store.error != nil || store.notice != nil || offline || store.requiresSignIn || store.canUndo
+        let visible = store.error != nil || store.notice != nil || offline || store.requiresSignIn
+            || store.canUndo || store.entrySaveNotice != nil
         VStack(spacing: PP.Space.s) {
             if let error = store.error {
                 Banner(.error, message: error, onDismiss: { store.error = nil })
@@ -199,6 +201,12 @@ struct GlobalBanners: View {
                 Banner(.undo, message: store.text("Entry deleted", "ဖျက်ပြီးပါပြီ"),
                        actionTitle: store.text("Undo", "ပြန်ယူမည်"), action: { Task { await store.undo() } })
             }
+            if let saved = store.entrySaveNotice {
+                Banner(.success, message: saved.title, actionTitle: store.text("Undo", "ပြန်ယူမည်"), action: {
+                    Task { await store.undoEntrySave(id: saved.id) }
+                })
+                .accessibilityIdentifier("entry-save-feedback")
+            }
         }
         .padding(.horizontal, visible ? PP.Space.screen : 0)
         .padding(.top, visible ? PP.Space.s : 0)
@@ -206,6 +214,9 @@ struct GlobalBanners: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: store.canUndo)
         .onChange(of: store.error) { _, error in
             if let error { AccessibilityNotification.Announcement(error).post() }
+        }
+        .onChange(of: store.entrySaveNotice?.id) { _, _ in
+            if let saved = store.entrySaveNotice { AccessibilityNotification.Announcement(saved.title).post() }
         }
     }
 }

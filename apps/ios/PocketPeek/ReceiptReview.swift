@@ -185,7 +185,8 @@ struct ReviewState: Codable {
                                        receiptId: receiptID, merchant: receipt?.merchant, items: inputs.flatMap { $0.items ?? [] })]
         }
         try await store.save(inputs, owner: owner, replacing: existingReceipt.map(\.clientId),
-                             expected: existingReceipt.isEmpty ? nil : existingReceipt)
+                             expected: existingReceipt.isEmpty ? nil : existingReceipt,
+                             offerUndoForNewEntries: existingReceipt.isEmpty)
         if let key { store.clearDraft(owner: owner, key: key) }
         if existingReceipt.isEmpty { store.clearDraft(owner: owner, key: source.rawValue) }
     }

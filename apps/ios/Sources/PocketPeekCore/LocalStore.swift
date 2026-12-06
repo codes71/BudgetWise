@@ -140,8 +140,20 @@ public actor LocalStore {
             return savedIDs
         }
     }
-    public func delete(ownerID: String, clientIDs: [String]) throws {
-        try update(ownerID) { account in for id in clientIDs { Self.enqueueDelete(id, account: &account) } }
+    public func delete(ownerID: String, clientIDs: [String], matching expected: [TransactionInput]? = nil) throws {
+        try update(ownerID) { account in
+            if let expected {
+                guard expected.map(\.clientId) == clientIDs else { throw ValidationError.entryGone }
+                for input in expected {
+                    guard let row = account.transactions[input.clientId], !row.deleted,
+                          let current = try? Self.input(row.transaction),
+                          Self.comparableTransaction(current) == Self.comparableTransaction(input) else {
+                        throw ValidationError.entryGone
+                    }
+                }
+            }
+            for id in clientIDs { Self.enqueueDelete(id, account: &account) }
+        }
     }
     public func undoDelete(ownerID: String, clientIDs: [String]) throws {
         try update(ownerID) { account in
@@ -400,5 +412,23 @@ public actor LocalStore {
                                      description: row.description, date: row.date, source: row.source, transcript: row.transcript,
                                      receiptId: row.receiptId, merchant: row.merchant, items: row.items)
         try Finance.validate(input); return input
+    }
+
+    private static func comparableTransaction(_ input: TransactionInput) -> TransactionInput {
+        // Match the server's normalization so Undo works before and after sync.
+        var result = input
+        result.description = input.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        result.merchant = input.merchant?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if result.transcript?.isEmpty == true { result.transcript = nil }
+        if let items = input.items, !items.isEmpty {
+            result.items = items.map { item in
+                var result = item
+                result.name = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                return result
+            }
+        } else {
+            result.items = nil
+        }
+        return result
     }
 }

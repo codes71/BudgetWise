@@ -6,7 +6,7 @@ import PocketPeekCore
 /// 12 Voice entry: record up to 20 seconds, read the words on this iPhone, then review the draft entries.
 ///
 /// Speech models are downloaded once (`VoiceController`). The recognised words can be edited, sent for
-/// interpretation after consent (`store.api.parseVoice`), or turned into an entry by hand ("Type instead").
+/// interpretation after consent (`store.api.parseVoice`), or reviewed by hand. "Type instead" opens the manual editor.
 struct VoiceEntryScreen: View {
     @EnvironmentObject private var store: AppStore
 
@@ -103,14 +103,14 @@ private struct VoiceEntryContent: View {
     private var tooLong: Bool { words.contains { $0.utf16.count > 500 } }
 
     var body: some View {
-        Group {
+        ZStack {
             if !loaded {
                 ProgressView().tint(PP.Color.forest).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ppSheetNavBar(title, cancelTitle: store.text("Cancel", "မလုပ်တော့ပါ"), onCancel: close)
             } else if mode == .type, hasParsedEntries, let result = draft.result {
                 ReviewDraftContent(original: result.entries, source: .voice, owner: owner,
                                    transcript: Finance.apiPrefix(result.heard.isEmpty ? words.joined(separator: "\n") : result.heard, maxUTF16: 2000),
-                                   onSaved: { close() }, onDiscard: discard)
+                                   onSaved: { close() }, onRecordAgain: recordAgain, onDiscard: discard)
             } else {
                 capture
             }
@@ -134,7 +134,7 @@ private struct VoiceEntryContent: View {
         }
         .onChange(of: voice.modelsReady) { _, ready in
             if ready {
-                if hasDraft, hasModels { mode = .type }
+                if hasDraft, hasModels, !pendingRecording { mode = .type }
                 startIfRequested()
             }
         }
@@ -424,16 +424,25 @@ private struct VoiceEntryContent: View {
                         .padding(.top, PP.Space.xs)
                 }
                 tertiary(hasDraft ? store.text("Continue draft", "မူကြမ်းဆက်ရေးမည်") : store.text("Type instead", "စာသားရိုက်ထည့်မည်")) {
-                    pendingRecording = false
-                    if hasDraft { mode = .type } else { makeLocalEntry() }
+                    if hasDraft {
+                        pendingRecording = false
+                        mode = .type
+                    } else {
+                        typeInstead()
+                    }
                 }
             } else if mode == .record {
                 recordActions
-                tertiary(store.text("Type instead", "စာသားရိုက်ထည့်မည်")) {
-                    pendingRecording = false
-                    work?.cancel(); voice.cancel(); makeLocalEntry()
+                if hasParsedEntries, !busy {
+                    TextButton(store.text("Back to review", "စစ်ဆေးမှုသို့ ပြန်သွားမည်")) {
+                        pendingRecording = false
+                        work?.cancel()
+                        voice.cancel()
+                        mode = .type
+                    }
                 }
-                .disabled(recordingState == .transcribing)
+                tertiary(store.text("Type instead", "စာသားရိုက်ထည့်မည်"), action: typeInstead)
+                    .disabled(recordingState == .transcribing)
             } else {
                 textActions
             }
@@ -587,9 +596,23 @@ private struct VoiceEntryContent: View {
         }
     }
 
+    private func recordAgain() {
+        wordsFocused = false
+        error = nil
+        recordingProblem = nil
+        mode = .record
+        pendingRecording = true
+        startIfRequested()
+    }
+
     private func acceptRecording(_ transcripts: [String], result: VoiceResult? = nil) {
         guard sameOwner else { return }
-        draft = VoiceDraft(transcripts: transcripts.isEmpty ? [""] : transcripts, result: result)
+        guard transcripts.contains(where: { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            recordingProblem = store.text("No words were recognized. Try recording again.", "စကားလုံး မဖတ်နိုင်ပါ။ ထပ်မံ အသံသွင်းပါ။")
+            return
+        }
+        if forced == nil { store.clearDraft(owner: owner, key: "voice-review") }
+        draft = VoiceDraft(transcripts: transcripts, result: result)
         resultWords = result == nil ? nil : draft.transcripts
         mode = .type
         recordingProblem = nil
@@ -599,7 +622,15 @@ private struct VoiceEntryContent: View {
         else if consented, !store.isDemo { parse() }
     }
 
-    /// "Type instead": one empty entry holding the words, opened in the review screen to fill in by hand.
+    private func typeInstead() {
+        guard sameOwner, let switchTo = flow.switchTo else { return }
+        pendingRecording = false
+        work?.cancel()
+        voice.cancel()
+        switchTo(.manual)
+    }
+
+    /// Turn recognised words into a draft entry for manual review.
     private func makeLocalEntry() {
         guard sameOwner else { return }
         wordsFocused = false

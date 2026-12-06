@@ -11,6 +11,7 @@ let GET: (r: Request, c?: unknown) => Promise<Response>;
 let PUT_PLAN: (r: Request, c: Ctx) => Promise<Response>;
 let PUT_END_CHECK: (r: Request, c: Ctx) => Promise<Response>;
 let GET_BUDGETS: (r: Request, c?: unknown) => Promise<Response>;
+let GET_CATEGORIES: (r: Request, c?: unknown) => Promise<Response>;
 let tokenA: string;
 let tokenB: string;
 const userA = newUserId();
@@ -32,6 +33,7 @@ beforeAll(async () => {
   PUT_PLAN = (await import("@/app/api/v1/budget-months/[month]/route")).PUT as typeof PUT_PLAN;
   PUT_END_CHECK = (await import("@/app/api/v1/budget-months/[month]/end-check/route")).PUT as typeof PUT_END_CHECK;
   GET_BUDGETS = (await import("@/app/api/v1/budgets/route")).GET as typeof GET_BUDGETS;
+  GET_CATEGORIES = (await import("@/app/api/v1/categories/route")).GET as typeof GET_CATEGORIES;
   const { signMobileToken } = await import("@/lib/mobile/token");
   tokenA = (await signMobileToken({ id: userA, email: "a@x.com" })).token;
   tokenB = (await signMobileToken({ id: userB, email: "b@x.com" })).token;
@@ -67,6 +69,8 @@ const endCheck = (token: string | undefined, month: string, body: unknown) =>
     params: Promise.resolve({ month }),
   });
 const errorCode = async (res: Response) => (await res.json()).error.code;
+const categoriesFor = async (token: string): Promise<string[]> =>
+  (await (await GET_CATEGORIES(req("GET", "/api/v1/categories", { token }))).json()).categories;
 const legacy = async (userId: string) =>
   (await testDb().collection("budgets").find({ userId: userId }).toArray()).map((d) => ({ id: leafId(d._id), ...d }));
 const seedLegacy = async (userId: string, category: string, limit: number, createdAt: Date) =>
@@ -119,18 +123,21 @@ describe("PUT /api/v1/budget-months/{month}", () => {
     expect(stored.shares).toEqual(body.month.shares);
   });
 
-  it("allows only one concurrent create-only request for a month", async () => {
+  it("commits only the winning plan and its new category on concurrent create-only requests", async () => {
     const inputs = [
-      plan({ newMoney: 100, carriedOver: 0, shares: [{ category: "Food", limit: 50 }] }),
-      plan({ newMoney: 200, carriedOver: 0, shares: [{ category: "Transport", limit: 150 }] }),
+      { newMoney: 100, carriedOver: 0, shares: [{ category: "Camping", limit: 50 }], newCategories: ["Camping"] },
+      { newMoney: 200, carriedOver: 0, shares: [{ category: "Home repairs", limit: 150 }], newCategories: ["Home repairs"] },
     ];
     const responses = await Promise.all(inputs.map((input) => put(tokenA, lastMonth, input, true)));
     expect(responses.map((response) => response.status).sort()).toEqual([200, 412]);
     expect(await errorCode(responses.find((response) => response.status === 412)!)).toBe("plan_already_exists");
 
-    const winner = inputs[responses.findIndex((response) => response.status === 200)];
+    const winnerIndex = responses.findIndex((response) => response.status === 200);
+    const { newCategories, ...winner } = inputs[winnerIndex];
     const stored = await testDb().collection("budgetMonths").findOne({ _id: scopedId(userA, lastMonth), userId: userA });
     expect(stored).toMatchObject(winner);
+    expect(await categoriesFor(tokenA)).toContain(newCategories[0]);
+    expect(await categoriesFor(tokenA)).not.toContain(inputs[1 - winnerIndex].newCategories[0]);
   });
 
   it("keeps the shares in the order sent and drops unknown fields", async () => {
@@ -207,6 +214,39 @@ describe("PUT /api/v1/budget-months/{month}", () => {
       expect(await errorCode(res)).toBe("unknown_category");
     }
     expect(((await testDb().collection("budgetMonths").findOne({ _id: scopedId(userA, lastMonth), userId: userA })) !== null)).toBe(false);
+  });
+
+  it("registers an explicitly allocated custom category for the owner and accepts retries", async () => {
+    const shares = [{ category: "Debt repayment", limit: 250000 }];
+    const input = plan({ shares, newCategories: ["Debt repayment"] });
+    const first = await put(tokenA, lastMonth, input);
+    expect(first.status).toBe(200);
+    expect((await first.json()).month.shares).toEqual(shares);
+    expect(await categoriesFor(tokenA)).toContain("Debt repayment");
+    expect(await categoriesFor(tokenB)).not.toContain("Debt repayment");
+
+    expect((await put(tokenA, lastMonth, input)).status).toBe(200);
+    expect((await put(tokenA, nextMonth, plan({ shares }))).status).toBe(200);
+    expect(await testDb().collection("userCategories").countDocuments({ userId: userA, name: "Debt repayment" })).toBe(1);
+  });
+
+  it("rejects unused, reserved, duplicate, and unapproved category names without creating any rows", async () => {
+    const share = (category: string) => ({ category, limit: 100 });
+    const attempts = [
+      { newCategories: ["Travel"], shares: [share("Food")], code: "invalid_new_category" },
+      { newCategories: ["Income"], shares: [share("Income")], code: "invalid_new_category" },
+      { newCategories: ["Everything else"], shares: [share("Everything else")], code: "invalid_new_category" },
+      { newCategories: ["food"], shares: [share("food")], code: "duplicate_category" },
+      { newCategories: ["Travel", "travel"], shares: [share("Travel"), share("travel")], code: "duplicate_category" },
+      { newCategories: ["Travel"], shares: [share("Travel"), share("Forgotten")], code: "unknown_category" },
+    ];
+    for (const { code, ...overrides } of attempts) {
+      const response = await put(tokenA, lastMonth, plan(overrides));
+      expect(response.status).toBe(422);
+      expect(await errorCode(response)).toBe(code);
+    }
+    expect(await testDb().collection("budgetMonths").countDocuments({ userId: userA })).toBe(0);
+    expect(await categoriesFor(tokenA)).toEqual(["Food", "Housing", "Transport", "Bills", "Rent", "Pets"]);
   });
 
   it("replacing a plan keeps its createdAt and end check", async () => {

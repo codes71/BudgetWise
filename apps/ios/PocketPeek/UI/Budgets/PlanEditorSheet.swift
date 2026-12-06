@@ -45,6 +45,7 @@ struct PlanEditorSheet: View {
     @State private var newMoney: Int64 = 0
     @State private var carried: Int64 = 0
     @State private var shares: [PlanShareDraft] = []
+    @State private var customCategories: Set<String> = []
     @State private var baseline = MonthPlanInput(newMoney: 0, carriedOver: 0)
     @State private var loading = false
     @State private var loaded = false
@@ -112,7 +113,16 @@ struct PlanEditorSheet: View {
 
     private var unusedCategories: [String] {
         let used = Set(shares.map(\.category))
-        return Array(Set(store.categories.filter { $0 != "Income" })).filter { !used.contains($0) }.sorted()
+        return Set(store.categories).union(customCategories).filter { $0 != "Income" && !used.contains($0) }.sorted()
+    }
+
+    private var recommendations: [MonthShare] {
+        let used = Set(shares.map(\.category))
+        return (previous?.shares ?? []).compactMap { share in
+            guard share.category != "Income", !used.contains(share.category),
+                  let limit = Finance.roundedKyat(share.limit), limit > 0 else { return nil }
+            return MonthShare(category: share.category, limit: limit)
+        }
     }
 
     // MARK: Body
@@ -153,23 +163,15 @@ struct PlanEditorSheet: View {
     private var editor: some View {
         Group {
             figures
-            VStack(alignment: .leading, spacing: PP.Space.s) {
+            VStack(alignment: .leading, spacing: PP.Space.xl) {
                 if let problem {
                     BudgetNotice(.error, title: problem, systemImage: "exclamationmark.triangle")
                         .id("problem")
                         .accessibilityIdentifier("budget.error")
                 }
                 sharesCard
-                if let previous, !previous.shares.isEmpty {
-                    TextButton(store.text("Use last month’s split", "ပြီးခဲ့တဲ့လအတိုင်း ခွဲမည်")) { useLastSplit(previous) }
-                        .frame(maxWidth: .infinity)
-                }
+                previousBudget
                 recentSpending
-                Text(store.text("Setting a budget does not create an income entry.", "ဘတ်ဂျက်သတ်မှတ်ခြင်းက ဝင်ငွေစာရင်း ထပ်မထည့်ပါ။"))
-                    .ppText(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, PP.Space.xs)
-                    .padding(.top, PP.Space.s)
             }
             .padding(.horizontal, PP.Space.screen)
         }
@@ -220,7 +222,7 @@ struct PlanEditorSheet: View {
     private var figures: some View {
         VStack(alignment: .leading, spacing: PP.Space.l) {
             Group {
-                if typeSize.isAccessibilitySize || !showsCarried {
+                if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: PP.Space.l) { figureColumns }
                 } else {
                     HStack(alignment: .top, spacing: PP.Space.l) { figureColumns }
@@ -246,12 +248,23 @@ struct PlanEditorSheet: View {
     }
 
     @ViewBuilder private var figureColumns: some View {
-        PlanFigureButton(label: store.text("New money", "အသစ်ဝင်ငွေ"), amount: store.money(newMoney)) { page = .newMoney }
+        PlanFigureButton(label: monthlyAmountLabel, amount: store.money(newMoney)) { page = .newMoney }
             .accessibilityIdentifier("budget.newmoney")
         if showsCarried {
             PlanFigureButton(label: store.text("Carried over", "သယ်လာတဲ့ လက်ကျန်ငွေ"), amount: store.money(carried)) { page = .carried }
                 .accessibilityIdentifier("budget.carried")
+        } else {
+            VStack(alignment: .leading, spacing: PP.Space.xs) {
+                MonoLabel(store.text("Category limits", "ကဏ္ဍ သတ်မှတ်ငွေများ"))
+                MoneyText(split.map { store.money($0) } ?? "–")
+            }
+            .frame(maxWidth: .infinity, minHeight: PP.Size.touch, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
+    }
+
+    private var monthlyAmountLabel: String {
+        showsCarried ? store.text("New money", "အသစ်ဝင်ငွေ") : store.text("Monthly budget", "လစဉ်ဘတ်ဂျက်")
     }
 
     /// The designed inline message: what is left for "Everything else", or why the plan cannot be saved yet.
@@ -259,7 +272,7 @@ struct PlanEditorSheet: View {
         switch issue {
         case .noTotal:
             BudgetNotice(.info, title: store.text("Set monthly total", "လစဉ်ဘတ်ဂျက် သတ်မှတ်မည်"),
-                         message: store.text("Tap New money to enter what you can spend this month.", "ဒီလ သုံးနိုင်တဲ့ငွေကို ထည့်ရန် အသစ်ဝင်ငွေကို နှိပ်ပါ။"))
+                         message: store.text("Enter what you can spend this month.", "ဒီလ သုံးနိုင်တဲ့ငွေကို ထည့်ပါ။"))
         case .badTotal:
             BudgetNotice(.error, title: store.text("Enter whole kyat. The monthly total must be greater than zero and within the supported range.",
                                                    "ကျပ်ပြည့်ငွေ ဖြည့်ပါ။ လစဉ်ဘတ်ဂျက်သည် သုညထက်များပြီး ခွင့်ပြုငွေ အတွင်းရှိရပါမည်။"),
@@ -278,52 +291,52 @@ struct PlanEditorSheet: View {
                          systemImage: "exclamationmark.circle")
                 .accessibilityIdentifier("budget.overallocated")
         case nil:
-            BudgetNotice(.info, title: store.text(store.money(remaining ?? 0) + " available to allocate", "ခွဲဝေနိုင်သည့်ငွေ " + store.money(remaining ?? 0)),
-                         message: store.text("Unallocated money covers Everything else.", "မခွဲထားသောငွေကို အခြားအသုံးစရိတ်များအတွက် သုံးနိုင်ပါတယ်။"))
+            BudgetNotice(.info, title: store.text(store.money(max(0, remaining ?? 0)) + " unallocated",
+                                                   "မခွဲဝေရသေးသောငွေ " + store.money(max(0, remaining ?? 0))),
+                         message: store.text("Category limits are optional.", "ကဏ္ဍသတ်မှတ်ငွေများကို ထည့်ရန် မလိုအပ်ပါ။"))
         }
     }
 
     // MARK: Categories
 
     private var sharesCard: some View {
-        let showsAdd = !unusedCategories.isEmpty && shares.count < 50
-        return PPCard {
-            ForEach(Array(shares.enumerated()), id: \.element.id) { index, share in
-                Button { page = .share(share.id) } label: {
-                    shareRow(share, showsDivider: showsAdd || index < shares.count - 1)
+        VStack(alignment: .leading, spacing: PP.Space.s) {
+            Text(store.text("This month", "ဒီလ"))
+                .ppText(.bodyStrong)
+                .padding(.horizontal, PP.Space.xs)
+                .accessibilityAddTraits(.isHeader)
+            PPCard {
+                ForEach(Array(shares.enumerated()), id: \.element.id) { index, share in
+                    shareRow(share)
+                    if shares.count < 50 || index < shares.count - 1 { PPDivider() }
                 }
-                .buttonStyle(.plain)
-            }
-            if showsAdd {
-                Button { page = .addCategory } label: {
-                    HStack(spacing: PP.Space.s) {
-                        Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(PP.Color.forest)
-                            .accessibilityHidden(true)
-                        Text(store.text("Add category", "ကဏ္ဍ ထပ်ထည့်မည်")).ppText(.bodyMedium, color: PP.Color.forest)
-                            .fixedSize(horizontal: false, vertical: true)
+                if shares.count < 50 {
+                    Button { page = .addCategory } label: {
+                        HStack(spacing: PP.Space.s) {
+                            Image(systemName: "plus").font(.system(size: 16, weight: .medium)).foregroundStyle(PP.Color.forest)
+                                .accessibilityHidden(true)
+                            Text(store.text("Add category", "ကဏ္ဍ ထပ်ထည့်မည်")).ppText(.bodyMedium, color: PP.Color.forest)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.vertical, PP.Space.s)
+                        .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, PP.Space.s)
-                    .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("budget.category.open")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("budget.category.open")
-            } else if shares.isEmpty {
-                Text(store.text("No category limits yet", "ကဏ္ဍအတွက် သတ်မှတ်ငွေ မရှိသေးပါ")).ppText(.body, color: PP.Color.muted)
-                    .padding(.vertical, PP.Space.l)
             }
         }
     }
 
-    private func shareRow(_ share: PlanShareDraft, showsDivider: Bool) -> some View {
+    private func shareRow(_ share: PlanShareDraft) -> some View {
         let name = store.categoryTitle(share.category)
         let repeated = duplicates.contains(share.category)
-        return VStack(spacing: 0) {
-            HStack(spacing: PP.Space.s) {
+        return AdaptivePairRow(spacing: PP.Space.s) {
+            Button { page = .share(share.id) } label: {
                 AdaptivePairRow(spacing: PP.Space.s) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(name).ppText(.body, burmese: name.hasMyanmarScript ? true : nil)
-                            .lineLimit(2)
+                        Text(name).ppText(.body, burmese: name.hasMyanmarScript ? true : nil).lineLimit(2)
                         if repeated {
                             Text(store.text("Listed twice", "နှစ်ခါ ပါနေသည်")).ppText(.secondaryMedium, color: PP.Color.clay)
                         }
@@ -335,15 +348,71 @@ struct PlanEditorSheet: View {
                         Text(store.text("Set a limit", "သတ်မှတ်ငွေ ထည့်ပါ")).ppText(.secondaryMedium, color: PP.Color.clay)
                     }
                 }
-                BudgetChevron()
+                .frame(maxWidth: .infinity, minHeight: PP.Size.touch, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, PP.Space.s)
-            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-            if showsDivider { PPDivider() }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(store.text("Edit limit", "သတ်မှတ်ငွေ ပြင်မည်"))
+        } trailing: {
+            TextButton(store.text("Remove", "ဖယ်ရှားမည်"), style: .secondaryMedium) {
+                shares.removeAll { $0.id == share.id }
+            }
+            .accessibilityLabel(store.text("Remove " + name, name + " ဖယ်ရှားမည်"))
+            .accessibilityIdentifier("budget.category.remove.\(share.category)")
         }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .frame(minHeight: 54)
+    }
+
+    @ViewBuilder private var previousBudget: some View {
+        if let previous {
+            let name = store.budgetMonthName(previous.month)
+            let suggestions = recommendations
+            VStack(alignment: .leading, spacing: PP.Space.s) {
+                AdaptivePairRow(spacing: PP.Space.s) {
+                    Text(store.text("From " + name, name + " မှ"))
+                        .ppText(.bodyStrong)
+                        .accessibilityAddTraits(.isHeader)
+                } trailing: {
+                    let total = store.money(store.budgetTotal(previous))
+                    Text(store.text("Budgeted " + total, "ဘတ်ဂျက် " + total)).ppText(.secondary, color: PP.Color.muted)
+                }
+                .padding(.horizontal, PP.Space.xs)
+
+                if !suggestions.isEmpty {
+                    PPCard {
+                        ForEach(Array(suggestions.enumerated()), id: \.element.category) { index, share in
+                            recommendationRow(share)
+                            if index < suggestions.count - 1 { PPDivider() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func recommendationRow(_ share: MonthShare) -> some View {
+        let name = store.categoryTitle(share.category)
+        return AdaptivePairRow(spacing: PP.Space.s) {
+            Text(name).ppText(.body, burmese: name.hasMyanmarScript ? true : nil)
+        } trailing: {
+            HStack(spacing: PP.Space.s) {
+                MoneyText(store.money(share.limit))
+                Button { addShare(share) } label: {
+                    Text(store.text("Add", "ထည့်မည်"))
+                        .ppText(.secondaryStrong, color: shares.count < 50 ? PP.Color.forest : PP.Color.muted)
+                        .padding(.horizontal, PP.Space.m)
+                        .frame(minWidth: 54, minHeight: PP.Size.touch)
+                        .background(PP.Color.mintSoft, in: RoundedRectangle(cornerRadius: PP.Radius.cardSmall))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(shares.count >= 50)
+                .accessibilityLabel(store.text("Add " + name, name + " ထည့်မည်"))
+                .accessibilityIdentifier("budget.recommendation.add.\(share.category)")
+            }
+        }
+        .frame(minHeight: 54)
     }
 
     @ViewBuilder private var recentSpending: some View {
@@ -369,7 +438,7 @@ struct PlanEditorSheet: View {
     @ViewBuilder private func pageContent(_ page: PlanEditorPage) -> some View {
         switch page {
         case .newMoney:
-            ChooseAmountSheet(title: store.text("New money", "အသစ်ဝင်ငွေ"), initial: newMoney > 0 ? newMoney : nil,
+            ChooseAmountSheet(title: monthlyAmountLabel, initial: newMoney > 0 ? newMoney : nil,
                               allowZero: carried > 0, maximum: Finance.maxKyat - carried,
                               options: ChooseAmountOptions(
                                 caption: store.monthTitle(month),
@@ -389,10 +458,8 @@ struct PlanEditorSheet: View {
                 editedTotal = true
             }
         case .addCategory:
-            AddCategorySheet(month: month, available: unusedCategories, leftToAllocate: remaining.map { max($0, 0) }) { share in
-                guard shares.count < 50, !shares.contains(where: { $0.category == share.category }) else { return }
-                shares.append(PlanShareDraft(category: share.category, limit: share.limit))
-            }
+            AddCategorySheet(month: month, available: unusedCategories, allocated: shares.map(\.category),
+                             leftToAllocate: remaining.map { max($0, 0) }, onAdd: addShare)
         case let .share(id):
             if let draft = shares.first(where: { $0.id == id }) {
                 PlanShareSheet(month: month, original: draft.category, limit: draft.limit,
@@ -434,6 +501,11 @@ struct PlanEditorSheet: View {
                 : error.localizedDescription
             return
         }
+        let priorMonth = BudgetMonth.before(month)
+        if !store.isDemo, store.snapshot?.confirmedPlanRanges.contains(where: { $0.contains(priorMonth) }) != true {
+            // A month outside the rolling sync window can still have an older saved plan to suggest.
+            _ = try? await store.refreshMonthPlan(for: priorMonth)
+        }
         guard !Task.isCancelled, owner == store.session?.user.id else { return }
         baselinePlan = plan
         loaded = true
@@ -445,7 +517,7 @@ struct PlanEditorSheet: View {
             let start = store.startingPlan(for: month)
             newMoney = start.newMoney
             carried = start.carriedOver
-            shares = start.shares.map { PlanShareDraft(category: $0.category, limit: $0.limit) }
+            shares = []
         }
         baseline = input
         #if DEBUG
@@ -464,8 +536,10 @@ struct PlanEditorSheet: View {
         }
     }
 
-    private func useLastSplit(_ previous: MonthPlan) {
-        shares = previous.shares.map { PlanShareDraft(category: $0.category, limit: Finance.roundedKyat($0.limit) ?? 0) }
+    private func addShare(_ share: MonthShare) {
+        guard shares.count < 50, !shares.contains(where: { $0.category == share.category }) else { return }
+        if !store.categories.contains(share.category) { customCategories.insert(share.category) }
+        shares.append(PlanShareDraft(category: share.category, limit: share.limit))
     }
 
     private func cancel() {
@@ -476,6 +550,7 @@ struct PlanEditorSheet: View {
     private func save() {
         guard canSave, let owner, owner == store.session?.user.id else { return }
         let plan = input
+        let customNames = plan.shares.map(\.category).filter { customCategories.contains($0) && !store.categories.contains($0) }.sorted()
         let creating = baselinePlan == nil
         saving = true
         problem = nil
@@ -491,7 +566,7 @@ struct PlanEditorSheet: View {
                 }
                 guard store.session?.user.id == owner else { return }
                 try await store.savePlan(month: month, newMoney: plan.newMoney, carriedOver: plan.carriedOver,
-                                         shares: plan.shares, creating: creating)
+                                         shares: plan.shares, creating: creating, newCategories: customNames)
                 dismiss()
             } catch let error as APIError where creating && error.statusCode == 412 {
                 planChanged = true

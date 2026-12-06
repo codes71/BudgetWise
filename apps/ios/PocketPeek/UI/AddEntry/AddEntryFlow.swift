@@ -8,6 +8,7 @@ import PocketPeekCore
 struct AddEntryFlow: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// Which screen opens first.
     let mode: AddEntryMode
     /// Empty for a new entry. One row edits that entry in the editor. Every row of a receipt edits the
@@ -16,6 +17,10 @@ struct AddEntryFlow: View {
     /// Expense or Income for a new manual entry.
     var initialType: TransactionType = .expense
     @State private var current: AddEntryMode?
+    @State private var entryType: TransactionType?
+
+    private var destination: AddEntryMode { current ?? mode }
+    private var showsChooser: Bool { destination == .chooser && editing.isEmpty }
 
     var body: some View {
         NavigationStack { root }
@@ -24,14 +29,23 @@ struct AddEntryFlow: View {
                 switchTo: editing.isEmpty ? { current = $0 } : nil))
             // A new account gets fresh screens: drafts and consent belong to one owner.
             .id(store.session?.user.id)
+            .presentationDetents(showsChooser && !typeSize.isAccessibilitySize ? [.height(493), .large] : [.large])
+            .presentationDragIndicator(showsChooser ? .visible : .hidden)
+            .presentationCornerRadius(showsChooser ? 30 : nil)
+            .presentationBackground(showsChooser ? PP.Color.card : PP.Color.paper)
     }
 
     @ViewBuilder private var root: some View {
         if editing.count > 1 {
             receiptEditor
         } else {
-            switch current ?? mode {
-            case .manual: EntryEditorScreen(editing: editing.first, initialType: initialType)
+            switch destination {
+            case .chooser:
+                AddEntryChooser(close: { dismiss() }) { next, type in
+                    entryType = type
+                    current = next
+                }
+            case .manual: EntryEditorScreen(editing: editing.first, initialType: entryType ?? initialType)
             case .voice: VoiceEntryScreen()
             case .scan: ScanReceiptScreen()
             }
@@ -49,6 +63,137 @@ struct AddEntryFlow: View {
                                 total: Double(store.amount(editing, type: .expense)), entries: entries)
         return ReviewDraftScreen(entries: entries, source: .scan, owner: store.session?.user.id ?? "",
                                  receipt: result, existingReceipt: editing, onSaved: { dismiss() })
+    }
+}
+
+private struct AddEntryChooser: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let close: () -> Void
+    let choose: (AddEntryMode, TransactionType) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: PP.Space.m) {
+                HStack {
+                    Text(store.text("Add an entry", "စာရင်းထည့်မည်"))
+                        .ppText(.sheetHeading)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: PP.Space.s)
+                    Button(action: close) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(PP.Color.ink)
+                            .frame(width: PP.Size.touch, height: PP.Size.touch)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(store.text("Close", "ပိတ်မည်"))
+                }
+                .padding(.bottom, PP.Space.xs)
+
+                scanOption
+                voiceOption
+
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: PP.Space.s))
+                    : AnyLayout(HStackLayout(spacing: PP.Space.s))
+                layout {
+                    secondaryOption(store.text("Type it", "ရိုက်ထည့်မည်"), icon: "pencil",
+                                    type: .expense, id: "choose-entry-type")
+                    secondaryOption(store.text("Add income", "ဝင်ငွေထည့်မည်"), icon: "plus",
+                                    type: .income, id: "choose-entry-income")
+                }
+            }
+            .padding(.horizontal, 23)
+            .padding(.top, PP.Space.xxl)
+            .padding(.bottom, PP.Space.m)
+            .frame(maxWidth: 540)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .toolbar(.hidden, for: .navigationBar)
+        .background(PP.Color.card.ignoresSafeArea())
+    }
+
+    private var scanOption: some View {
+        Button { choose(.scan, .expense) } label: {
+            VStack(alignment: .leading, spacing: PP.Space.m) {
+                HStack {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 24, weight: .medium))
+                    Spacer()
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 49, weight: .medium))
+                }
+                .foregroundStyle(PP.Color.forest)
+                .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: PP.Space.xs) {
+                    Text(store.text("Scan a receipt", "ပြေစာဖတ်မည်"))
+                        .ppText(.sheetHeading, color: PP.Color.forest)
+                    Text(store.text("Receipts or KPay screenshots", "ပြေစာ သို့မဟုတ် KPay ဖန်သားပြင်ပုံများ"))
+                        .ppText(.secondary, color: PP.Color.forest)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(PP.Space.xl)
+            .frame(maxWidth: .infinity, minHeight: 174, alignment: .leading)
+            .background(PP.Color.sage, in: RoundedRectangle(cornerRadius: 24))
+            .contentShape(RoundedRectangle(cornerRadius: 24))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("choose-entry-scan")
+    }
+
+    private var voiceOption: some View {
+        Button { choose(.voice, .expense) } label: {
+            HStack(spacing: PP.Space.m) {
+                Image(systemName: "mic")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(PP.Color.forest)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: PP.Space.xxs) {
+                    Text(store.text("Say it", "အသံဖြင့်ထည့်မည်"))
+                        .ppText(.bodyStrong)
+                    Text("မြန်မာလို ပြောထည့်")
+                        .ppText(.secondary, color: PP.Color.forest, burmese: true)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(PP.Color.forest)
+                    .accessibilityHidden(true)
+            }
+            .padding(PP.Space.l)
+            .frame(minHeight: 77)
+            .background(PP.Color.mintSoft, in: RoundedRectangle(cornerRadius: 19))
+            .contentShape(RoundedRectangle(cornerRadius: 19))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("choose-entry-voice")
+    }
+
+    private func secondaryOption(_ title: String, icon: String, type: TransactionType, id: String) -> some View {
+        Button { choose(.manual, type) } label: {
+            Label {
+                Text(title)
+                    .ppText(.bodyMedium)
+                    .multilineTextAlignment(.center)
+            } icon: {
+                Image(systemName: icon).foregroundStyle(PP.Color.forest).accessibilityHidden(true)
+            }
+            .padding(.horizontal, PP.Space.s)
+            .padding(.vertical, PP.Space.xs)
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(PP.Color.card, in: RoundedRectangle(cornerRadius: 17))
+            .overlay { RoundedRectangle(cornerRadius: 17).strokeBorder(PP.Color.line) }
+            .contentShape(RoundedRectangle(cornerRadius: 17))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 }
 

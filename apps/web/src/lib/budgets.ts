@@ -1,12 +1,14 @@
 import { db, leafId, scopedId, sha256Hex, toDate, withTransaction, type MongoRecord } from "@/lib/mongodb";
 import { formatKyat, formatLakh } from "@/lib/kyat";
-import { yangonDate } from "@/lib/mobile/scan";
+import { categoryKey, INCOME, OTHER, yangonDate } from "@/lib/mobile/scan";
 import type { Budget } from "@/lib/types";
 import { requireActiveAccount } from "@/lib/account-access";
 import { ApiError } from "@/lib/mobile/errors";
+import { getCategoriesForUser } from "@/lib/categories";
 
 const budgetsCol = async () => (await db()).collection<MongoRecord>("budgets");
 const monthsCol = async () => (await db()).collection<MongoRecord>("budgetMonths");
+const reservedCategoryKeys = new Set([INCOME, OTHER, "Everything else"].map(categoryKey));
 
 /** One category's part of a month's total. */
 export interface MonthShare {
@@ -118,9 +120,11 @@ export async function listMonthPlans(userId: string, from: string, to: string): 
 
 /**
  * Creates or replaces a month's plan, keeping its end check and createdAt. A create-only write fails if the
- * plan already exists. The caller checks the split and categories.
+ * plan already exists. Explicitly requested categories and the plan commit in the same transaction.
  */
-export async function saveMonthPlan(userId: string, month: string, input: MonthPlanInput, createOnly = false): Promise<MonthPlan> {
+export async function saveMonthPlan(
+  userId: string, month: string, input: MonthPlanInput & { newCategories?: string[] }, createOnly = false,
+): Promise<MonthPlan> {
   const col = await monthsCol();
   const key = scopedId(userId, month);
   const now = new Date();
@@ -131,6 +135,29 @@ export async function saveMonthPlan(userId: string, month: string, input: MonthP
     const snap = await col.findOne({ _id: key, userId }, { session });
     if (snap && createOnly) throw new ApiError(412, "plan_already_exists", "A budget already exists for this month.");
     const old = snap ? readMonthPlan(snap) : null;
+
+    const known = new Set(await getCategoriesForUser(userId, session));
+    const knownKeys = new Set([...known].map(categoryKey));
+    const requested = new Set<string>();
+    const allocated = new Set(shares.map(({ category }) => category));
+    const missing: MongoRecord[] = [];
+    for (const name of input.newCategories ?? []) {
+      const key = categoryKey(name);
+      if (!allocated.has(name) || reservedCategoryKeys.has(key)) {
+        throw new ApiError(422, "invalid_new_category", "New categories must be spending categories used in the budget.");
+      }
+      if (requested.has(key) || (!known.has(name) && knownKeys.has(key))) {
+        throw new ApiError(422, "duplicate_category", `Category already exists: ${name}`);
+      }
+      requested.add(key);
+      if (!known.has(name)) {
+        missing.push({ _id: scopedId(userId, sha256Hex(key)), userId, name, createdAt: now });
+        known.add(name);
+      }
+    }
+    const unknown = shares.find(({ category }) => !known.has(category));
+    if (unknown) throw new ApiError(422, "unknown_category", `Unknown category: ${unknown.category}`);
+    if (missing.length) await (await db()).collection<MongoRecord>("userCategories").insertMany(missing, { session });
 
     if (old) await col.updateOne({ _id: key, userId }, { $set: { newMoney, carriedOver, shares, updatedAt: now } }, { session });
     else await col.insertOne({ _id: key, userId, month, newMoney, carriedOver, shares, createdAt: now, updatedAt: now }, { session });

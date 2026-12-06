@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A message strip above the tab bar or at the foot of a sheet: notice, error, offline or undo.
 struct Banner: View {
-    enum Kind { case notice, error, offline, undo }
+    enum Kind { case notice, error, offline, undo, success }
 
     @Environment(\.locale) private var locale
     private let kind: Kind
@@ -29,6 +29,7 @@ struct Banner: View {
         case .error: "exclamationmark.triangle"
         case .offline: "wifi.slash"
         case .undo: "trash"
+        case .success: "checkmark.circle"
         }
     }
 
@@ -38,10 +39,14 @@ struct Banner: View {
         case .error: PP.Color.claySoft
         case .offline: PP.Color.paperDeep
         case .undo: PP.Color.forest
+        case .success: PP.Color.mint
         }
     }
 
-    private var foreground: Color { kind == .undo ? .white : PP.Color.ink }
+    private var foreground: Color {
+        if kind == .undo { return .white }
+        return kind == .success ? PP.Color.forest : PP.Color.ink
+    }
     private var accent: Color {
         switch kind {
         case .error: PP.Color.clay

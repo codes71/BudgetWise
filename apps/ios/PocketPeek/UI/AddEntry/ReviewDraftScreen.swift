@@ -49,6 +49,8 @@ struct ReviewDraftContent: View {
     var onSaved: (() -> Void)? = nil
     /// Scan only: go back to the camera for another photo.
     var onRetake: (() -> Void)? = nil
+    /// Voice only: go back to the microphone while keeping the current draft until another recording succeeds.
+    var onRecordAgain: (() -> Void)? = nil
     /// Replaces closing the sheet after "Discard draft" (voice returns to recording).
     var onDiscard: (() -> Void)? = nil
 
@@ -66,11 +68,13 @@ struct ReviewDraftContent: View {
     @State private var editingItem: EntryItemTarget?
     @State private var choosingCombined = false
     @State private var showConfirmation = false
-    @State private var confirmingRetake = false
+    @State private var confirmation: Confirmation = .discard
     @State private var showPhoto = false
+    @State private var editingTranscript = false
     @FocusState private var transcriptFocused: Bool
 
     private struct EntryReference: Identifiable { let id: String }
+    private enum Confirmation { case discard, retake, recordAgain }
 
     private var entries: [ReviewEntry] { state?.entries ?? [] }
     private var selected: [ReviewEntry] { entries.filter(\.selected) }
@@ -103,7 +107,10 @@ struct ReviewDraftContent: View {
     }
 
     private var navTitle: String {
-        existingReceipt.isEmpty ? store.text("Review draft", "မူကြမ်းစစ်ဆေးမည်") : store.text("Change items", "ပစ္စည်းများ ပြင်မည်")
+        if !existingReceipt.isEmpty { return store.text("Change items", "ပစ္စည်းများ ပြင်မည်") }
+        if source == .voice { return store.text("Review voice entry", "အသံစာရင်းစစ်ဆေးမည်") }
+        if isReceipt { return store.text("Review receipt", "ပြေစာစစ်ဆေးမည်") }
+        return reviewTitle
     }
 
     /// Two selected rows of the same type, category and day can be merged into one entry.
@@ -127,6 +134,9 @@ struct ReviewDraftContent: View {
             if onRetake != nil, state != nil, !saved {
                 TextButton(store.text("Retake", "ပြန်ရိုက်မည်"), action: requestRetake).padding(.trailing, 4)
                     .accessibilityIdentifier("review-retake")
+            } else if onRecordAgain != nil, state != nil, !saved {
+                TextButton(store.text("Re-record", "အသံပြန်သွင်းမည်"), style: .secondaryMedium, action: requestRecordAgain)
+                    .accessibilityIdentifier("voice-record-again")
             }
         }
         .navigationBarBackButtonHidden(true)
@@ -141,7 +151,7 @@ struct ReviewDraftContent: View {
         }
         .sheet(item: $editingEntry) { reference in
             ReviewEntryDetailSheet(entry: entryBinding(reference.id),
-                                   showsInclude: true,
+                                   showsInclude: source != .voice || entries.count > 1 || !selected.contains { $0.id == reference.id },
                                    onDate: { setDate($0, for: reference.id) })
         }
         .sheet(item: $editingItem) { target in itemSheet(target) }
@@ -151,10 +161,14 @@ struct ReviewDraftContent: View {
             }
         }
         .confirmationDialog(confirmationTitle, isPresented: $showConfirmation, titleVisibility: .visible) {
-            if confirmingRetake {
+            switch confirmation {
+            case .retake:
                 Button(store.text("Retake photo", "ဓာတ်ပုံပြန်ရိုက်မည်"), role: .destructive) { onRetake?() }
                 Button(store.text("Keep current review", "လက်ရှိ စစ်ဆေးမှုကို ထားမည်"), role: .cancel) {}
-            } else {
+            case .recordAgain:
+                Button(store.text("Re-record", "အသံပြန်သွင်းမည်")) { onRecordAgain?() }
+                Button(store.text("Keep current review", "လက်ရှိ စစ်ဆေးမှုကို ထားမည်"), role: .cancel) {}
+            case .discard:
                 if existingReceipt.isEmpty {
                     Button(store.text("Keep draft for later", "မူကြမ်းကို နောက်မှဆက်ရေးမည်")) { close() }
                     Button(store.text("Discard draft", "မူကြမ်းဖျက်မည်"), role: .destructive) { discard() }
@@ -164,15 +178,19 @@ struct ReviewDraftContent: View {
                 Button(store.text("Keep editing", "ဆက်ပြင်မည်"), role: .cancel) {}
             }
         } message: {
-            if confirmingRetake {
+            if confirmation == .retake {
                 Text(store.text("A successful new scan will replace your corrections.",
                                 "ဓာတ်ပုံအသစ်ကို ဖတ်နိုင်ပါက ပြင်ထားသည့် စာရင်းများကို အစားထိုးပါမည်။"))
+            } else if confirmation == .recordAgain {
+                Text(store.text("A new recording will replace these words and corrections.",
+                                "အသံအသစ်သွင်းပါက ယခုစာသားနှင့် ပြင်ထားသောစာရင်းများကို အစားထိုးပါမည်။"))
             }
         }
     }
 
     private var confirmationTitle: String {
-        if confirmingRetake { return store.text("Retake photo?", "ဓာတ်ပုံ ပြန်ရိုက်မလား") }
+        if confirmation == .retake { return store.text("Retake photo?", "ဓာတ်ပုံ ပြန်ရိုက်မလား") }
+        if confirmation == .recordAgain { return store.text("Record again?", "အသံ ပြန်သွင်းမလား") }
         return existingReceipt.isEmpty ? store.text("Discard this draft?", "ဒီမူကြမ်းကို ဖျက်မလား")
                                        : store.text("Discard your changes?", "ပြင်ထားတာတွေကို ဖျက်မလား")
     }
@@ -191,23 +209,14 @@ struct ReviewDraftContent: View {
                         .padding(.bottom, PP.Space.cardGap)
                 }
                 if mismatch { reconciliation.padding(.bottom, PP.Space.cardGap) }
-                if isReceipt { grouping.padding(.bottom, PP.Space.l) }
+                if isReceipt, entries.count > 1 || combine { grouping.padding(.bottom, PP.Space.l) }
                 if entries.isEmpty {
                     EmptyState(systemImage: "doc.text.magnifyingglass",
                                title: store.text("No entries found", "စာရင်းမတွေ့ပါ"),
                                message: store.text("No entries found. Try a clearer photo or enter it manually.", "စာရင်းမတွေ့ပါ။ ပိုရှင်းတဲ့ပုံကို သုံးပါ သို့မဟုတ် ကိုယ်တိုင်ထည့်ပါ။"))
                 } else if source == .voice {
-                    MonoLabel(store.text("Entries", "စာရင်းများ"))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, PP.Space.xs)
-                        .padding(.bottom, PP.Space.s)
                     ForEach(entries) { entry in
-                        PPCard {
-                            ReviewEntryFields(entry: entryBinding(entry.id),
-                                              showsInclude: entries.count > 1 || !entry.selected,
-                                              onDate: { setDate($0, for: entry.id) })
-                        }
-                        .padding(.bottom, PP.Space.cardGap)
+                        voiceEntryCard(entry).padding(.bottom, PP.Space.cardGap)
                     }
                 } else {
                     ForEach(rows) { row in rowView(row) }
@@ -243,7 +252,7 @@ struct ReviewDraftContent: View {
                     Text(reviewTitle).ppText(.sectionHeading).multilineTextAlignment(.center).padding(.vertical, 6)
                 }
                 Text(isReceipt && itemCount > 0
-                     ? store.text(itemCount == 1 ? "1 item read from your receipt" : "\(store.entryCount(itemCount)) items read from your receipt",
+                     ? store.text(itemCount == 1 ? "1 item from your receipt" : "\(store.entryCount(itemCount)) items from your receipt",
                                   "ပြေစာမှ ပစ္စည်း \(store.entryCount(itemCount)) ခု ဖတ်ထားသည်")
                      : reviewTitle)
                     .ppText(.secondary)
@@ -253,29 +262,110 @@ struct ReviewDraftContent: View {
             .padding(.horizontal, PP.Space.xs)
             .padding(.top, 12)
             .padding(.bottom, 20)
-        } else if transcript != nil {
-            VStack(spacing: 14) {
-                MonoLabel(store.text("Your words", "သင့်စာသား"))
-                VoiceWaveform(levels: nil, height: 48)
-                TextField(store.text("Your words", "သင့်စာသား"),
-                          text: Binding(get: { state?.editedTranscript ?? "" }, set: { state?.editedTranscript = $0 }),
-                          axis: .vertical)
-                    .lineLimit(1...6)
-                    .multilineTextAlignment(.center)
-                    .ppFieldText(.sectionHeading, burmese: (state?.editedTranscript ?? "").hasMyanmarScript ? true : nil)
-                    .focused($transcriptFocused)
-                    .accessibilityLabel(store.text("Your words", "သင့်စာသား"))
-                    .accessibilityIdentifier("voice-heard")
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, PP.Space.l)
-            .padding(.top, 12)
-            .padding(.bottom, 24)
+        } else if source == .voice {
+            voiceReviewHeader
         } else {
             Text(reviewTitle).ppText(.sectionHeading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, PP.Space.xs)
                 .padding(.vertical, PP.Space.m)
+        }
+    }
+
+    private var voiceReviewHeader: some View {
+        let one = selected.count == 1 ? selected.first : nil
+        let count = store.entryCount(selected.count)
+        let words = state?.editedTranscript ?? ""
+        let sourceLabel = store.text("Voice entry", "အသံဖြင့်ထည့်ထားသည်")
+        return VStack(spacing: PP.Space.l) {
+            VStack(spacing: PP.Space.xs) {
+                MonoLabel(one.map { sourceLabel + " · " + EntryDates.short($0.date, locale: store.displayLocale) } ?? sourceLabel)
+                if one != nil, let sum {
+                    MoneyText(store.money(sum), variant: .hero).frame(maxWidth: .infinity)
+                }
+                Text(one == nil ? store.text("\(count) entries selected", "ရွေးထားသောစာရင်း \(count) ခု")
+                     : one?.type == .income ? store.text("1 income from voice", "အသံမှ ဝင်ငွေ ၁ ခု")
+                     : store.text("1 expense from voice", "အသံမှ အသုံးစရိတ် ၁ ခု"))
+                    .ppText(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            if transcript != nil {
+                VStack(alignment: .leading, spacing: PP.Space.xs) {
+                    HStack {
+                        MonoLabel(store.text("What we heard", "အသံမှရသော စာသား"))
+                        Spacer(minLength: PP.Space.s)
+                        TextButton(editingTranscript ? store.text("Done", "ပြီးပါပြီ") : store.text("Edit words", "စာသားပြင်မည်"),
+                                   style: .secondaryStrong) {
+                            if editingTranscript { transcriptFocused = false }
+                            editingTranscript.toggle()
+                        }
+                        .accessibilityIdentifier("voice-edit-words")
+                    }
+                    if editingTranscript {
+                        TextField(store.text("Your words", "သင့်စာသား"),
+                                  text: Binding(get: { state?.editedTranscript ?? "" }, set: { state?.editedTranscript = $0 }),
+                                  axis: .vertical)
+                            .lineLimit(1...6)
+                            .ppFieldText(.body, burmese: words.hasMyanmarScript ? true : nil)
+                            .focused($transcriptFocused)
+                            .accessibilityIdentifier("voice-heard")
+                            .task { transcriptFocused = true }
+                    } else {
+                        Text(words).ppText(.body, burmese: words.hasMyanmarScript ? true : nil)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, PP.Space.l)
+                .padding(.top, PP.Space.xs)
+                .padding(.bottom, PP.Space.l)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PP.Color.mintSoft, in: RoundedRectangle(cornerRadius: PP.Radius.card))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, PP.Space.m)
+        .padding(.bottom, PP.Space.cardGap)
+    }
+
+    private func voiceEntryCard(_ entry: ReviewEntry) -> some View {
+        PPCard {
+            HStack {
+                Text(entry.type == .income ? store.text("Income", "ဝင်ငွေ") : store.text("Expense", "အသုံးစရိတ်"))
+                    .ppText(.bodyStrong)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: PP.Space.s)
+                TextButton(store.text("Edit entry", "စာရင်းပြင်မည်"), style: .secondaryStrong) {
+                    transcriptFocused = false
+                    editingEntry = EntryReference(id: entry.id)
+                }
+                .accessibilityIdentifier("voice-edit-entry")
+            }
+            PPDivider()
+            if !entry.selected {
+                AddEntryFlag(title: entry.duplicate ? store.text("Already saved", "သိမ်းပြီးသား")
+                             : store.text("Not included", "မပါဝင်ပါ"))
+                    .padding(.vertical, PP.Space.s)
+            }
+            LabeledRow(store.text("Amount", "ပမာဏ")) {
+                MoneyText(store.money(Finance.parseKyat(entry.amount) ?? 0))
+            }
+            LabeledRow(store.text("For", "အကြောင်းအရာ")) {
+                Text(entry.description).ppText(.body, burmese: entry.description.hasMyanmarScript ? true : nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, PP.Space.s)
+            }
+            if entry.type == .expense {
+                LabeledRow(store.text("Category", "အမျိုးအစား")) {
+                    let name = store.categoryTitle(entry.category)
+                    Text(name).ppText(.body, burmese: name.hasMyanmarScript ? true : nil)
+                }
+            }
+            LabeledRow(store.text("When", "ရက်စွဲ"), showsDivider: false) {
+                VStack(alignment: .leading, spacing: PP.Space.xs) {
+                    Text(store.entryDateTitle(entry.date)).ppText(.body)
+                    if entry.guessed { AddEntryFlag(title: store.text("Check the date", "ရက်စွဲစစ်ပါ")) }
+                }
+            }
         }
     }
 
@@ -564,8 +654,14 @@ struct ReviewDraftContent: View {
     private var saveBar: some View {
         let count = selected.count
         let number = store.entryCount(count)
-        let addLabel = count == 1 || combine ? store.text("Save entry", "စာရင်းသိမ်းမည်")
-                                             : store.text("Save \(number) entries", "စာရင်း \(number) ခု သိမ်းမည်")
+        let addLabel: String
+        if count > 1, !combine {
+            addLabel = store.text("Save \(number) entries", "စာရင်း \(number) ခု သိမ်းမည်")
+        } else if selected.first?.type == .income, !combine {
+            addLabel = store.text("Save income", "ဝင်ငွေသိမ်းမည်")
+        } else {
+            addLabel = store.text("Save expense", "အသုံးစရိတ်သိမ်းမည်")
+        }
         return VStack(spacing: PP.Space.s) {
             if !entries.isEmpty {
                 if let sum, isReceipt, target == sum {
@@ -574,7 +670,7 @@ struct ReviewDraftContent: View {
                         Text(store.text("Totals match", "စုစုပေါင်းတူသည်")).ppText(.secondaryStrong, color: PP.Color.forest)
                     }
                     .foregroundStyle(PP.Color.forest)
-                } else if count > 0 {
+                } else if count > 0, source != .voice || count > 1 {
                     totalLine(store.text("Selected total", "ရွေးထားတဲ့ စုစုပေါင်း"), amount: sum, role: .ink)
                         .padding(.horizontal, PP.Space.xs)
                 }
@@ -684,14 +780,23 @@ struct ReviewDraftContent: View {
     private func cancel() {
         transcriptFocused = false
         guard edited else { close(); return }
-        confirmingRetake = false
+        confirmation = .discard
         showConfirmation = true
     }
 
     private func requestRetake() {
         guard let state, let onRetake, !saving else { return }
         guard edited || state.hasCorrections(comparedWith: original) else { onRetake(); return }
-        confirmingRetake = true
+        confirmation = .retake
+        showConfirmation = true
+    }
+
+    private func requestRecordAgain() {
+        guard let state, let onRecordAgain, !saving else { return }
+        transcriptFocused = false
+        let wordsChanged = (state.editedTranscript ?? "") != (transcript ?? "")
+        guard edited || wordsChanged || state.hasCorrections(comparedWith: original) else { onRecordAgain(); return }
+        confirmation = .recordAgain
         showConfirmation = true
     }
 

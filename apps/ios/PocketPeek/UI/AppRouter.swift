@@ -24,6 +24,8 @@ enum AppRoute: Hashable {
 
 /// How the Add entry sheet opens.
 enum AddEntryMode: String, Hashable {
+    /// A choice of scan, voice, manual expense, or income.
+    case chooser
     /// 11 Entry editor with the keypad.
     case manual
     /// 12 Voice entry.
@@ -62,7 +64,7 @@ enum AppSheet: Identifiable {
 ///
 /// - Push a screen: `router.push(.receipt(id: id))`
 /// - Open Settings: `router.push(.settings)`
-/// - Add an entry: `router.addEntry(.manual)`; edit one: `router.edit([row])`; edit a receipt: `router.edit(rows)`
+/// - Add an entry: `router.addEntry(.chooser)`; edit one: `router.edit([row])`; edit a receipt: `router.edit(rows)`
 /// - Open a sheet: `router.present(.planEditor(month: month, startingCategory: nil))`
 /// - Close the sheet from anywhere: `router.dismissSheet()` (inside the sheet, `dismiss()` works too)
 @MainActor

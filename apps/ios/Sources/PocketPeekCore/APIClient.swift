@@ -92,10 +92,14 @@ public struct APIClient: Sendable {
         let response: MonthsEnvelope = try await request("budget-months", token: token, query: [.init(name: "from", value: from), .init(name: "to", value: to)])
         return response.months
     }
-    public func saveMonthPlan(token: String, month: String, plan: MonthPlanInput, createOnly: Bool = false) async throws -> MonthPlan {
+    public func saveMonthPlan(token: String, month: String, plan: MonthPlanInput, createOnly: Bool = false,
+                              newCategories: [String] = []) async throws -> MonthPlan {
         guard Finance.validMonth(month) else { throw ValidationError.invalidDate }; try Finance.validate(plan)
         let headers = createOnly ? ["If-None-Match": "*"] : [:]
-        let response: MonthEnvelope = try await request("budget-months/" + month, method: "PUT", token: token, body: plan, headers: headers)
+        let body = SaveMonthPlanBody(newMoney: plan.newMoney, carriedOver: plan.carriedOver, shares: plan.shares,
+                                     newCategories: newCategories.isEmpty ? nil : newCategories)
+        let response: MonthEnvelope = try await request("budget-months/" + month, method: "PUT", token: token,
+                                                        body: body, headers: headers)
         return response.month
     }
     public func saveEndCheck(token: String, month: String, onHand: Int64) async throws -> MonthPlan {
@@ -172,6 +176,12 @@ private struct PasswordBody: Encodable { let password: String }
 private struct TransactionsBody: Encodable { let transactions: [TransactionInput] }
 private struct ScanBody: Encodable { let image: String; let mediaType: String }
 private struct VoiceBody: Encodable { let transcripts: [String] }
+private struct SaveMonthPlanBody: Encodable {
+    let newMoney: Int64
+    let carriedOver: Int64
+    let shares: [MonthShare]
+    let newCategories: [String]?
+}
 private struct EndCheckBody: Encodable { let onHand: Int64 }
 private struct TransactionsEnvelope: Decodable { let transactions: [TransactionDTO] }
 private struct SavedEnvelope: Decodable { let saved: [TransactionDTO] }

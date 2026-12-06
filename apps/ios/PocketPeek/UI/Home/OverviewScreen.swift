@@ -246,7 +246,7 @@ struct OverviewScreen: View {
                     EmptyState(systemImage: "wallet.bifold",
                                title: store.text("Add your first expense", "ပထမဆုံး အသုံးစရိတ် ထည့်ပါ"),
                                message: store.text("Your spending and balance will appear here.", "သုံးငွေနှင့် လက်ကျန်ကို ဒီမှာ ကြည့်နိုင်ပါတယ်။"),
-                               actionTitle: store.text("Add entry", "စာရင်းထည့်"), action: { router.addEntry(.manual) })
+                               actionTitle: store.text("Add entry", "စာရင်းထည့်"), action: { router.addEntry(.chooser) })
                 } else {
                     EmptyState(systemImage: "calendar",
                                title: summary.period == .current
