@@ -111,6 +111,10 @@ export const monthPlanInputSchema = z
     newMoney: kyatOrZero,
     carriedOver: kyatOrZero,
     shares: z.array(monthShareSchema).max(MAX_SHARES),
+    newCategories: z.array(z.string().trim().min(1).max(60).refine(
+      (name) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name),
+      "category names must fit on one line",
+    )).max(MAX_SHARES).optional(),
   })
   .refine((p) => new Set(p.shares.map((s) => s.category)).size === p.shares.length, "a category appears at most once")
   .refine((p) => p.newMoney + p.carriedOver > 0 && Number.isSafeInteger(p.newMoney + p.carriedOver), "total must be above 0");

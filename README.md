@@ -11,8 +11,9 @@ The repository name and existing production API host remain unchanged. The new A
 ## Repository layout
 
 - `apps/web/`: the Next.js web app and `/api/v1` mobile API, deployed on Vercel. Run npm commands below from this directory.
+- `apps/ios/`: the blank iPhone and iPad app with its local services. See [iOS setup and verification](apps/ios/README.md).
 - `apps/android/`: the Android Gradle project. Run `./gradlew` here.
-- `brand/`: logo and icon sources shared by both apps.
+- `brand/`: logo and icon sources shared by the apps.
 - `docs/`: release guidance, architecture notes, plans, and historical evidence.
 - `.github/workflows/`: CI, deployment, and Android release workflows.
 
