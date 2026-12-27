@@ -4,7 +4,7 @@ import { openaiConfigured, openaiStructured } from '@/ai/openai';
 import { AiUnavailableError, requestProviders } from '@/ai/provider-policy';
 import { CLAUDE_TIMEOUT_MS, DeadlineError, OPENAI_TIMEOUT_MS, RefusalError, type StructuredRequest } from '@/ai/structured';
 import { logger } from '@/lib/logger';
-import { errorDiagnostics, errorSummary } from '@/lib/error-diagnostics';
+import { errorDiagnostics, errorSummary, ProviderFailure } from '@/lib/error-diagnostics';
 
 export type { Content, Effort } from '@/ai/structured';
 const RESERVE_MS = 2_000;
@@ -40,14 +40,13 @@ export async function generateStructured<Schema extends z.ZodType>(
       if (request.signal?.aborted) throw new Error('AI request cancelled.');
       failures.push(`${provider === 'anthropic' ? 'Claude' : 'OpenAI'} failed (${errorSummary(error)})`);
       if (remaining() <= RESERVE_MS) throw new DeadlineError('AI request ran out of time.');
-      if (index + 1 < providers.length) {
-        if (remaining() < FALLBACK_MIN_MS) throw new DeadlineError('No time left for the permitted fallback.');
-        const ms = Date.now() - started;
-        logger.warn('AI provider failed, trying permitted fallback', {
-          flow: request.flow, ms, timedOut: ms >= timeoutMs, status: errorDiagnostics(error).status,
-        });
-      }
+      if (index + 1 === providers.length) throw new ProviderFailure(failures.join('; '), provider, error);
+      if (remaining() < FALLBACK_MIN_MS) throw new DeadlineError('No time left for the permitted fallback.');
+      const ms = Date.now() - started;
+      logger.warn('AI provider failed, trying permitted fallback', {
+        flow: request.flow, ms, timedOut: ms >= timeoutMs, status: errorDiagnostics(error).status,
+      });
     }
   }
-  throw new Error(failures.join('; '));
+  throw new AiUnavailableError();
 }
