@@ -3,6 +3,7 @@ import { scanImage, type ScanOutput } from "@/ai/flows/scan-image";
 import { DeadlineError, RefusalError, ROUTE_DEADLINE_MS } from "@/ai/structured";
 import { AiUnavailableError } from "@/ai/provider-policy";
 import { logger } from "@/lib/logger";
+import { ProviderFailure } from "@/lib/error-diagnostics";
 import { requireUser } from "@/lib/mobile/bearer";
 import { ApiError, handle, readJson } from "@/lib/mobile/errors";
 import { rateLimit } from "@/lib/mobile/rate-limit";
@@ -57,7 +58,9 @@ export const POST = handle(async (req) => {
       logger.info("Scan cancelled", { ms });
       throw new ApiError(502, "scan_failed", "Could not read the image, please try again");
     }
-    if (err instanceof AiUnavailableError) {
+    if (err instanceof AiUnavailableError || (err instanceof ProviderFailure && err.accountBlocked)) {
+      // The phone cannot repair a provider account by resending the same photo.
+      if (err instanceof ProviderFailure) logger.error("Scan provider unavailable", err, { ms });
       throw new ApiError(503, "ai_unavailable", "AI assistance is unavailable here. You can enter transactions manually.");
     }
     if (err instanceof RefusalError) {

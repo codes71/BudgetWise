@@ -9,6 +9,7 @@ import { requestProviders, AiUnavailableError } from "@/ai/provider-policy";
 import { generateStructured } from "@/ai/generate";
 import { openaiConfigured, openaiStructured } from "@/ai/openai";
 import { DeadlineError, RefusalError } from "@/ai/structured";
+import { errorDiagnostics } from "@/lib/error-diagnostics";
 
 const claude = vi.mocked(claudeStructured);
 const openai = vi.mocked(openaiStructured);
@@ -157,6 +158,35 @@ describe("generateStructured with a deadline", () => {
 });
 
 describe("private provider errors", () => {
+  it("keeps the final provider's diagnostics when a permitted fallback also fails", async () => {
+    claude.mockRejectedValue(Object.assign(new Error("overloaded"), { status: 529 }));
+    openai.mockRejectedValue(Object.assign(new Error("no credit"), { status: 429, code: "insufficient_quota" }));
+    const failure = await generateStructured({ ...request, flow: "scan" }).catch((err: unknown) => err);
+    expect(errorDiagnostics(failure)).toEqual({
+      kind: "http", provider: "openai", status: 429, code: "insufficient_quota",
+    });
+  });
+
+  it.each([
+    [429, "credit_balance_exhausted", "credit_balance_exhausted"],
+    [429, "rate_limit_exceeded", "rate_limit_exceeded"],
+    [503, "server_is_overloaded", "server_is_overloaded"],
+    [502, "PRIVATE-SDK-CODE", undefined],
+  ] as const)("retains only recognized diagnostics on a final scan failure (%s, %s)", async (status, code, expected) => {
+    vi.mocked(requestProviders).mockResolvedValue(["openai"]);
+    const marker = "PRIVATE-RECEIPT";
+    openai.mockRejectedValue(Object.assign(new Error(marker, { cause: new Error(marker) }), {
+      status, code, headers: { authorization: marker }, request: { body: marker },
+    }));
+    const failure = await generateStructured({ ...request, flow: "scan" }).catch((err: unknown) => err);
+    expect(errorDiagnostics(failure)).toEqual({
+      kind: "http", provider: "openai", status, ...(expected ? { code: expected } : {}),
+    });
+    expect(JSON.stringify(failure)).not.toContain("PRIVATE");
+    expect(String(failure)).not.toContain("PRIVATE");
+    expect(failure).not.toHaveProperty("cause");
+  });
+
   it('sanitizes non-fallback and refusal failures before framework reporting can see them', async () => {
     const marker = 'PRIVATE-TRANSCRIPT-SENTINEL';
     configured.mockReturnValue(false);

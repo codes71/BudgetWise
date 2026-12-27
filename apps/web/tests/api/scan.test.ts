@@ -10,6 +10,7 @@ import { generateStructured } from "@/ai/generate";
 import type { ScanOutput } from "@/ai/flows/scan-image";
 import { AiUnavailableError } from "@/ai/provider-policy";
 import { DeadlineError, RefusalError } from "@/ai/structured";
+import { ProviderFailure } from "@/lib/error-diagnostics";
 
 const claude = vi.mocked(generateStructured);
 
@@ -399,6 +400,37 @@ describe("POST /api/v1/scan", () => {
 
 
 describe("provider availability", () => {
+  it.each([
+    [429, "credit_balance_exhausted", 503, "ai_unavailable"],
+    [429, "insufficient_quota", 503, "ai_unavailable"],
+    [429, "project_spend_limit_exceeded", 503, "ai_unavailable"],
+    [401, "invalid_api_key", 503, "ai_unavailable"],
+    [403, undefined, 503, "ai_unavailable"],
+    [429, "PRIVATE-SDK-CODE", 502, "scan_failed"],
+    [429, "rate_limit_exceeded", 502, "scan_failed"],
+    [503, "server_is_overloaded", 502, "scan_failed"],
+  ] as const)("distinguishes account blocks from temporary failures (%s, %s)", async (status, code, http, mobileCode) => {
+    const write = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const privateText = "PRIVATE-PHOTO-DETAILS";
+      const sdkError = Object.assign(new Error(privateText), { status, code, request: { body: privateText } });
+      claude.mockRejectedValue(new ProviderFailure("OpenAI failed", "openai", sdkError));
+      const response = await scan(tokenA);
+      expect(response.status).toBe(http);
+      const body = await response.json();
+      expect(body.error.code).toBe(mobileCode);
+      expect(JSON.stringify(body)).not.toMatch(/OpenAI|PRIVATE|quota|credit_balance|rate_limit/i);
+      expect(write).toHaveBeenCalledTimes(1);
+      const log = String(write.mock.calls[0][0]);
+      expect(log).not.toContain(privateText);
+      const loggedCode = code === "PRIVATE-SDK-CODE" ? undefined : code;
+      expect(JSON.parse(log).error).toEqual({ kind: "http", provider: "openai", status, code: loggedCode });
+      expect(await testDb().collection("transactions").countDocuments({})).toBe(0);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it("returns an explicit manual-entry response when no provider is permitted", async () => {
     claude.mockRejectedValue(new AiUnavailableError());
     const response = await scan(tokenA);
